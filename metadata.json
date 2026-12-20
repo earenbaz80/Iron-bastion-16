@@ -1,0 +1,6 @@
+{
+  "name": "IRON BASTION 16",
+  "description": "Juego web arcade de tanques 16-bits con vista cenital, física de saltos en eje Z, biomas procedurales, multijugador local hasta 4 jugadores y banda sonora chiptune dinámica.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

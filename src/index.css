@@ -1,0 +1,427 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-pixel: "Press Start 2P", monospace;
+    --font-display: "Chakra Petch", sans-serif;
+    --font-mono: "JetBrains Mono", monospace;
+  }
+
+  html {
+    font-size: 16px;
+    overscroll-behavior-y: contain;
+  }
+
+  @media (min-width: 640px) {
+    html {
+      font-size: 17px;
+    }
+  }
+
+  @media (min-width: 1024px) {
+    html {
+      font-size: 18.5px;
+    }
+  }
+
+  @media (min-width: 1440px) {
+    html {
+      font-size: 20px;
+    }
+  }
+
+  body {
+    font-family: var(--font-display);
+    background-color: #090c11;
+    color: #e2e8f0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+.combat-touch-lock {
+  touch-action: none;
+  overscroll-behavior: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.font-pixel {
+  font-family: "Press Start 2P", monospace;
+  letter-spacing: 0.04em;
+}
+
+.arcade-title-shadow {
+  text-shadow:
+    0 3px 0 #d97706,
+    0 6px 0 #78350f,
+    0 9px 0 #05070a,
+    0 0 28px rgba(245, 158, 11, 0.28);
+}
+
+.font-tactical {
+  font-family: "Chakra Petch", sans-serif;
+}
+
+.font-tabular {
+  font-family: "JetBrains Mono", monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.nav-scroll-x {
+  scrollbar-width: thin;
+  scrollbar-color: #334155 transparent;
+  -webkit-overflow-scrolling: touch;
+}
+
+.nav-scroll-x::-webkit-scrollbar {
+  height: 4px;
+}
+
+.nav-scroll-x::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.nav-scroll-x::-webkit-scrollbar-thumb {
+  background-color: #334155;
+  border-radius: 9999px;
+}
+
+.pixel-canvas {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+/* Optional CRT scanlines + phosphor vignette overlay */
+.crt-overlay {
+  background:
+    linear-gradient(
+      rgba(18, 16, 16, 0) 50%,
+      rgba(0, 0, 0, 0.28) 50%
+    ),
+    radial-gradient(
+      circle at center,
+      transparent 62%,
+      rgba(0, 0, 0, 0.48) 100%
+    );
+  background-size: 100% 4px, 100% 100%;
+}
+
+/* Crisp 16-bit stepped border bevel */
+.bevel-panel {
+  background-color: #11161f;
+  border: 2px solid #263142;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.05),
+    0 4px 0 #05070a;
+}
+
+.bevel-btn {
+  border: 2px solid #334155;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.12),
+    0 3px 0 #05070a;
+  transition: transform 80ms ease, background-color 120ms ease, border-color 120ms ease;
+}
+
+.bevel-btn:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #05070a;
+}
+
+/* 16-bit Riveted Bastion Armor Theme (derived from IRON BASTION 16 emblem) */
+.bastion-panel {
+  position: relative;
+  background:
+    radial-gradient(circle at 8px 8px, #475569 1.5px, transparent 2px),
+    radial-gradient(circle at calc(100% - 8px) 8px, #475569 1.5px, transparent 2px),
+    radial-gradient(circle at 8px calc(100% - 8px), #475569 1.5px, transparent 2px),
+    radial-gradient(circle at calc(100% - 8px) calc(100% - 8px), #475569 1.5px, transparent 2px),
+    linear-gradient(180deg, #131b28 0%, #0b1019 100%);
+  border: 2px solid #2e3c52;
+  box-shadow:
+    inset 0 2px 0 rgba(226, 232, 240, 0.1),
+    inset 0 -2px 0 rgba(4, 6, 10, 0.7),
+    0 6px 0 #04060a;
+}
+
+.bastion-subpanel {
+  background-color: #080c14;
+  border: 1px solid #243145;
+  box-shadow:
+    inset 0 2px 6px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(148, 163, 184, 0.05);
+}
+
+.bastion-nameplate {
+  background: linear-gradient(180deg, rgba(127, 29, 29, 0.44) 0%, rgba(28, 25, 23, 0.72) 100%);
+  border-bottom: 2px solid #4a231c;
+  box-shadow: inset 0 1px 0 rgba(251, 191, 36, 0.18);
+}
+
+.bastion-dual-bar {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    #991b1b 10%,
+    #f59e0b 36%,
+    #fef08a 50%,
+    #38bdf8 64%,
+    #0284c7 90%,
+    transparent 100%
+  );
+}
+
+.bastion-btn {
+  border: 2px solid #334259;
+  box-shadow:
+    inset 0 2px 0 rgba(226, 232, 240, 0.12),
+    0 3px 0 #04060a;
+  transition:
+    transform 100ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease;
+}
+
+.bastion-btn:hover:not(:disabled) {
+  border-color: #64748b;
+}
+
+.bastion-btn:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #04060a;
+}
+
+.bastion-cta-gold {
+  background: linear-gradient(180deg, #fde047 0%, #f59e0b 52%, #b45309 100%);
+  border: 2px solid #fef08a;
+  color: #090d14;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.48),
+    0 4px 0 #451a03,
+    0 0 22px rgba(245, 158, 11, 0.24);
+  transition:
+    transform 120ms cubic-bezier(0.16, 1, 0.3, 1),
+    filter 150ms ease,
+    box-shadow 150ms ease;
+}
+
+.bastion-cta-gold:hover:not(:disabled) {
+  filter: brightness(1.08);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.56),
+    0 4px 0 #451a03,
+    0 0 28px rgba(251, 191, 36, 0.38);
+}
+
+.bastion-cta-gold:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    0 2px 0 #451a03;
+}
+
+.bastion-scanlines {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    rgba(255, 255, 255, 0.03) 0px,
+    rgba(255, 255, 255, 0.03) 1px,
+    transparent 1px,
+    transparent 4px
+  );
+}
+
+@keyframes toast-slide-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(36px, 0, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-toast-slide-in {
+  animation: toast-slide-in 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes gold-border-shimmer {
+  0% {
+    background-position: 0% 50%;
+  }
+  100% {
+    background-position: 200% 50%;
+  }
+}
+
+.achievement-card-unlocked {
+  position: relative;
+  border: 1px solid rgba(245, 158, 11, 0.55);
+  background: linear-gradient(
+    135deg,
+    rgba(69, 26, 3, 0.42) 0%,
+    rgba(17, 22, 31, 0.96) 55%,
+    rgba(120, 53, 15, 0.28) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(254, 240, 138, 0.2),
+    0 3px 0 #05070a,
+    0 0 14px rgba(245, 158, 11, 0.14);
+  transition:
+    transform 210ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 210ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 210ms ease;
+  will-change: transform;
+}
+
+.achievement-card-unlocked::before {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  padding: 2px;
+  pointer-events: none;
+  background: linear-gradient(
+    115deg,
+    rgba(180, 83, 9, 0.55) 0%,
+    rgba(245, 158, 11, 0.85) 22%,
+    rgba(254, 249, 195, 0.98) 32%,
+    rgba(251, 191, 36, 0.9) 42%,
+    rgba(180, 83, 9, 0.5) 65%,
+    rgba(254, 240, 138, 0.92) 82%,
+    rgba(180, 83, 9, 0.55) 100%
+  );
+  background-size: 200% 100%;
+  animation: gold-border-shimmer 3.2s linear infinite;
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+}
+
+.achievement-card-unlocked:hover {
+  transform: scale(1.024) translateY(-1px);
+  z-index: 2;
+  box-shadow:
+    inset 0 1px 0 rgba(254, 240, 138, 0.36),
+    0 6px 0 #05070a,
+    0 0 22px rgba(251, 191, 36, 0.3);
+}
+
+.achievement-card-unlocked:hover::before {
+  animation-duration: 1.65s;
+}
+
+.achievement-card-locked {
+  transition:
+    transform 210ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 180ms ease,
+    opacity 180ms ease;
+  will-change: transform;
+}
+
+.achievement-card-locked:hover {
+  transform: scale(1.012);
+  border-color: #334155;
+  opacity: 0.92;
+}
+
+@keyframes crt-flicker {
+  0% {
+    opacity: 0.97;
+  }
+  3% {
+    opacity: 0.78;
+  }
+  6% {
+    opacity: 0.98;
+  }
+  7% {
+    opacity: 0.62;
+  }
+  8% {
+    opacity: 0.96;
+  }
+  42% {
+    opacity: 0.94;
+  }
+  43% {
+    opacity: 0.82;
+  }
+  44% {
+    opacity: 0.99;
+  }
+  88% {
+    opacity: 0.92;
+  }
+  89% {
+    opacity: 0.74;
+  }
+  90% {
+    opacity: 0.96;
+  }
+  100% {
+    opacity: 0.97;
+  }
+}
+
+@keyframes chromatic-glitch-anim {
+  0% {
+    transform: translate(0, 0);
+    filter: drop-shadow(0 0 0 rgba(0,0,0,0));
+  }
+  20% {
+    transform: translate(-2px, 1px);
+    filter: drop-shadow(2px 0px rgba(239, 68, 68, 0.65)) drop-shadow(-2px 0px rgba(56, 189, 248, 0.65));
+  }
+  22% {
+    transform: translate(3px, -1px);
+    filter: drop-shadow(-3px 1px rgba(239, 68, 68, 0.75)) drop-shadow(3px -1px rgba(56, 189, 248, 0.75));
+  }
+  25% {
+    transform: translate(0, 0);
+    filter: drop-shadow(0 0 0 rgba(0,0,0,0));
+  }
+  70% {
+    transform: translate(1px, -1px);
+    filter: drop-shadow(1px 1px rgba(239, 68, 68, 0.5)) drop-shadow(-1px -1px rgba(56, 189, 248, 0.5));
+  }
+  73% {
+    transform: translate(-1px, 2px);
+    filter: drop-shadow(-2px 0px rgba(239, 68, 68, 0.6)) drop-shadow(2px 0px rgba(56, 189, 248, 0.6));
+  }
+  76% {
+    transform: translate(0, 0);
+    filter: drop-shadow(0 0 0 rgba(0,0,0,0));
+  }
+  100% {
+    transform: translate(0, 0);
+    filter: drop-shadow(0 0 0 rgba(0,0,0,0));
+  }
+}
+
+.crt-danger-flicker {
+  animation: crt-flicker 2.4s infinite steps(60, start);
+}
+
+.chromatic-glitch-intense {
+  animation: chromatic-glitch-anim 0.38s ease infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .crt-danger-flicker,
+  .chromatic-glitch-intense {
+    animation: none;
+  }
+}
+
+
