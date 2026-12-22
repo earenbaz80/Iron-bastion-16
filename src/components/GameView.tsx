@@ -3,17 +3,23 @@ import {
   Activity,
   AlertTriangle,
   Bot,
+  Box,
+  Camera,
   Crosshair,
   Download,
   Flame,
+  Heart,
   Maximize2,
   Minimize2,
   Monitor,
+  Moon,
   Pause,
   Plane,
   Play,
+  Radio,
   Rocket,
   RotateCcw,
+  Shield,
   ShoppingBag,
   Sparkles,
   Timer,
@@ -35,6 +41,7 @@ import {
   DIFFICULTY_META,
   FIELD_SHOP_ITEMS,
   MODE_LABELS,
+  MUTATORS,
   PLAYER_COLORS,
   resolveHudOpacityClass,
   RUN_PERKS,
@@ -43,6 +50,7 @@ import {
 } from '../data/constants';
 import {
   computeMutatorMultipliers,
+  getStreakTierInfo,
   getTodayDateKey,
   getWeatherGameplayEffects,
   rollRunPerkChoices,
@@ -53,10 +61,12 @@ import {
   TankGameEngine,
   TouchInputState,
 } from '../engine/tankEngine';
+import { Tank3DRenderer } from '../engine/tank3DRenderer';
 import { contributeToSquad, submitLeaderboardScore } from '../services/apiClient';
 import {
   AchievementId,
   BiomeId,
+  CameraPreset3D,
   DailyContractMetric,
   Difficulty,
   FieldUpgradeKind,
@@ -66,6 +76,7 @@ import {
   MatchSummary,
   MutatorId,
   PerkId,
+  Quality3D,
   SurvivalShopItemId,
   UserProfile,
   WeatherType,
@@ -98,10 +109,12 @@ interface GameViewProps {
 const WEATHER_TEXT_CLASS: Record<WeatherType, string> = {
   clear: 'text-sky-300',
   rain: 'text-sky-300',
+  acid_rain: 'text-lime-300',
   snow: 'text-cyan-200',
-  fog: 'text-slate-300',
+  fog: 'text-cyan-100/85',
   heavy_fog: 'text-indigo-200',
   sandstorm: 'text-amber-300',
+  ash: 'text-orange-300',
 };
 
 function detectViewportLayout() {
@@ -190,6 +203,26 @@ export function GameView({
   const [scoreSubmitted, setScoreSubmitted] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [showTelemetryModal, setShowTelemetryModal] = useState(false);
+  const [view3D, setView3D] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('ib16_view_3d') !== '0';
+    } catch {
+      return true;
+    }
+  });
+  const canvas3DMountRef = useRef<HTMLDivElement | null>(null);
+  const renderer3DRef = useRef<Tank3DRenderer | null>(null);
+  const toggleView3D = useCallback(() => {
+    setView3D((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('ib16_view_3d', next ? '1' : '0');
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  }, []);
   const [squadContribution, setSquadContribution] = useState<{
     tag: string;
     name: string;
@@ -200,6 +233,57 @@ export function GameView({
 
   const profileRef = useRef(profile);
   profileRef.current = profile;
+  const pausedRef = useRef(false);
+  pausedRef.current =
+    paused || Boolean(sectorClearInfo) || Boolean(survivalShopWave) || Boolean(gameOverInfo);
+
+  useEffect(() => {
+    if (!view3D) {
+      renderer3DRef.current?.dispose();
+      renderer3DRef.current = null;
+      return;
+    }
+    const mountEl = canvas3DMountRef.current;
+    if (!mountEl) return;
+
+    let renderer3D: Tank3DRenderer | null = null;
+    try {
+      renderer3D = new Tank3DRenderer(
+        mountEl,
+        () => engineRef.current?.getRender3DSnapshot() ?? null,
+        () => engineRef.current?.drainEffects3D() ?? [],
+        {
+          quality: profileRef.current.graphics3DQuality ?? 'high',
+          cameraPreset: profileRef.current.camera3DPreset ?? 'tactical',
+          laserSight: profileRef.current.laserSight3D ?? true,
+        }
+      );
+      renderer3DRef.current = renderer3D;
+    } catch (err) {
+      console.warn('WebGL 3D unavailable, falling back to 2D:', err);
+      setView3D(false);
+      return;
+    }
+
+    const syncMouse3D = (e: MouseEvent) => {
+      if (pausedRef.current) return;
+      const pt = renderer3D?.screenToWorld2D(e.clientX, e.clientY);
+      if (pt) {
+        engineRef.current?.setMouseWorldPos(pt.x, pt.y);
+      }
+    };
+    window.addEventListener('mousemove', syncMouse3D, { passive: true });
+    window.addEventListener('mousedown', syncMouse3D, { capture: true, passive: true });
+
+    return () => {
+      window.removeEventListener('mousemove', syncMouse3D);
+      window.removeEventListener('mousedown', syncMouse3D, { capture: true });
+      renderer3D?.dispose();
+      if (renderer3DRef.current === renderer3D) {
+        renderer3DRef.current = null;
+      }
+    };
+  }, [view3D]);
 
   useEffect(() => {
     let timer1: number | null = null;
@@ -235,6 +319,8 @@ export function GameView({
     const onFullscreenChange = () => {
       setIsFullscreen(Boolean(document.fullscreenElement));
       delayedSync();
+      window.setTimeout(() => renderer3DRef.current?.handleResize(), 60);
+      window.setTimeout(() => renderer3DRef.current?.handleResize(), 220);
     };
     document.addEventListener('fullscreenchange', onFullscreenChange);
 
@@ -288,6 +374,8 @@ export function GameView({
     arenaW,
     arenaH,
     viewport.isPhone,
+    view3D,
+    isFullscreen,
     Boolean(hud?.isBossSector),
     profile.hudSettings?.showSquadStrip,
     profile.hudSettings?.compactTopBar,
@@ -368,6 +456,19 @@ export function GameView({
         onSurvivalShopOpen: (wave) => {
           setPurchasedSurvivalItems([]);
           setSurvivalShopWave(wave);
+        },
+        onTogglePause: () => {
+          if (gameOverInfo || sectorClearInfo || survivalShopWave) return;
+          setPaused((prev) => {
+            const next = !prev;
+            if (!next) {
+              setSettingsOpen(false);
+              setPhotoModeOpen(false);
+            }
+            engineRef.current?.setPaused(next);
+            soundEngine.playPauseCue(next);
+            return next;
+          });
         },
         onContractProgress: (metric, delta) => {
           if (mode !== 'proving_grounds' && mode !== 'tutorial') {
@@ -518,6 +619,7 @@ export function GameView({
     });
 
     engineRef.current = engine;
+    engine.setRender2DEnabled(!view3D);
     engine.start();
 
     return () => {
@@ -568,6 +670,36 @@ export function GameView({
   }, [profile.hapticsEnabled]);
 
   useEffect(() => {
+    engineRef.current?.setRender2DEnabled(!view3D);
+  }, [view3D]);
+
+  useEffect(() => {
+    renderer3DRef.current?.setOptions({
+      quality: profile.graphics3DQuality ?? 'high',
+      cameraPreset: profile.camera3DPreset ?? 'tactical',
+      laserSight: profile.laserSight3D ?? true,
+    });
+  }, [profile.graphics3DQuality, profile.camera3DPreset, profile.laserSight3D, view3D]);
+
+  const cycleCamera3D = useCallback(() => {
+    const order: CameraPreset3D[] = ['tactical', 'dynamic', 'close', 'aerial'];
+    onUpdateProfile((prev) => {
+      const cur = prev.camera3DPreset ?? 'tactical';
+      const next = order[(order.indexOf(cur) + 1) % order.length];
+      return { ...prev, camera3DPreset: next };
+    });
+  }, [onUpdateProfile]);
+
+  const cycleQuality3D = useCallback(() => {
+    const order: Quality3D[] = ['low', 'medium', 'high'];
+    onUpdateProfile((prev) => {
+      const cur = prev.graphics3DQuality ?? 'high';
+      const next = order[(order.indexOf(cur) + 1) % order.length];
+      return { ...prev, graphics3DQuality: next };
+    });
+  }, [onUpdateProfile]);
+
+  useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const keyPBound = profileRef.current.players.some((pl) =>
         Object.values(pl.bindings).includes('KeyP')
@@ -609,11 +741,24 @@ export function GameView({
       ) {
         hapticsEngine.uiTap();
         onUpdateProfile((p) => ({ ...p, autoAimEnabled: !(p.autoAimEnabled ?? false) }));
+      } else if (
+        e.code === 'KeyV' &&
+        !e.repeat &&
+        !paused &&
+        !gameOverInfo &&
+        !sectorClearInfo &&
+        !survivalShopWave &&
+        view3D &&
+        !profileRef.current.players.some((pl) => Object.values(pl.bindings).includes('KeyV'))
+      ) {
+        e.preventDefault();
+        hapticsEngine.uiTap();
+        cycleCamera3D();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [paused, photoModeOpen, settingsOpen, gameOverInfo, sectorClearInfo, survivalShopWave, onUpdateProfile]);
+  }, [paused, photoModeOpen, settingsOpen, gameOverInfo, sectorClearInfo, survivalShopWave, view3D, cycleCamera3D, onUpdateProfile]);
 
   const handleTouchInput = useCallback((input: TouchInputState) => {
     engineRef.current?.setTouchInput(input);
@@ -780,46 +925,42 @@ export function GameView({
       return `fixed ${bottomOffset} right-2.5 pr-[env(safe-area-inset-right)] ${stackDir} ${alignItems}`;
     }
 
-    if (corner === 'top_left') return `absolute top-2.5 left-2.5 ${stackDir} ${alignItems}`;
-    if (corner === 'top_right') return `absolute top-2.5 right-2.5 ${stackDir} ${alignItems}`;
-    if (corner === 'bottom_left') return `absolute bottom-2.5 left-2.5 ${stackDir} ${alignItems}`;
-    return `absolute bottom-2.5 right-2.5 ${stackDir} ${alignItems}`;
+    if (corner === 'top_left') return `fixed top-12 left-2.5 ${stackDir} ${alignItems}`;
+    if (corner === 'top_right') return `fixed top-12 right-2.5 ${stackDir} ${alignItems}`;
+    if (corner === 'bottom_left') return `fixed bottom-2.5 left-2.5 ${stackDir} ${alignItems}`;
+    return `fixed bottom-2.5 right-2.5 ${stackDir} ${alignItems}`;
   };
 
   return (
     <div
       ref={rootRef}
-      className={`combat-touch-lock fixed inset-0 h-dvh w-screen overflow-hidden ${
-        viewport.isPhone ? 'bg-black p-0' : 'bg-[#070A0F] p-1 sm:p-1.5 gap-1.5'
-      } flex flex-col items-center justify-between select-none`}
+      className="combat-touch-lock fixed inset-0 h-dvh w-screen overflow-hidden bg-black p-0 gap-0 flex flex-col items-center justify-center select-none"
     >
-      {/* Desktop Top Tactical HUD */}
+      {/* Desktop Top Floating Tactical HUD (single sleek row, never shrinks viewport) */}
       {!viewport.isPhone && (
         <header
-          className={`w-full max-w-[1600px] flex items-center justify-between gap-3 border-b border-slate-800 shrink-0 ${
-            hudCfg.compactTopBar ? 'pb-1' : 'pb-1.5'
-          } px-2 flex-wrap transition-opacity duration-150 ${hudOpacityClass}`}
+          className={`pointer-events-none fixed top-0 inset-x-0 z-30 flex items-center justify-between gap-2 px-2 py-1.5 transition-opacity duration-150 ${hudOpacityClass}`}
         >
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="font-pixel text-amber-400 whitespace-nowrap text-xs">
-              IRON BASTION 16
+          <div className="pointer-events-auto flex items-center gap-1.5 bg-[#03171f]/88 border border-cyan-400/30 px-2 py-1 text-[11px] min-w-0 shadow-[0_4px_14px_rgba(0,0,0,0.45)]">
+            <span className="font-pixel text-amber-400 whitespace-nowrap text-[10px] shrink-0">
+              {hudCfg.compactTopBar ? 'IB16' : 'IRON BASTION 16'}
             </span>
             {!hudCfg.compactTopBar && (
               <>
-                <span className="text-slate-600">·</span>
-                <span className="font-semibold text-white whitespace-nowrap">
+                <span className="hidden lg:inline text-slate-600">·</span>
+                <span className="hidden lg:inline font-semibold text-white whitespace-nowrap">
                   {MODE_LABELS[mode]}
                 </span>
                 {mode !== 'proving_grounds' && (
                   <>
-                    <span className="text-slate-600">·</span>
+                    <span className="hidden xl:inline text-slate-600">·</span>
                     <span
-                      className={`whitespace-nowrap font-semibold ${
+                      className={`hidden xl:inline whitespace-nowrap font-semibold ${
                         difficulty === 'elite'
                           ? 'text-amber-300'
                           : difficulty === 'cadet'
                             ? 'text-emerald-300'
-                            : 'text-slate-300'
+                            : 'text-cyan-100/85'
                       }`}
                     >
                       {DIFFICULTY_META[difficulty].name}
@@ -831,38 +972,58 @@ export function GameView({
             {hud && (
               <>
                 <span className="text-slate-600">·</span>
-                <span className="font-tabular text-slate-200 whitespace-nowrap">
+                <span className="font-tabular text-cyan-100 whitespace-nowrap">
                   {mode === '4p_versus'
                     ? `R${hud.versusRound}`
                     : mode === '4p_koth'
                       ? 'Colina'
                       : mode === 'time_attack'
-                        ? `Oleada ${hud.sector}`
+                        ? `Ol.${hud.sector}`
                         : `Sec ${hud.sector}`}
                 </span>
                 {!hudCfg.compactTopBar && (
                   <>
-                    <span className="text-slate-600">·</span>
-                    <span className="text-slate-300 whitespace-nowrap">
+                    <span className="hidden 2xl:inline text-slate-600">·</span>
+                    <span className="hidden 2xl:inline text-cyan-100/85 whitespace-nowrap">
                       {BIOME_THEMES[hud.biome].name}
                     </span>
-                    <span className="text-slate-600">·</span>
-                    <span
-                      title={getWeatherGameplayEffects(hud.weather).handlingNote}
-                      className={`${WEATHER_TEXT_CLASS[hud.weather]} whitespace-nowrap font-medium`}
-                    >
-                      {getWeatherGameplayEffects(hud.weather).label}
-                    </span>
+                    <span className="hidden xl:inline text-slate-600">·</span>
+                    {mode === 'proving_grounds' ? (
+                      <button
+                        type="button"
+                        onClick={() => engineRef.current?.cycleWeather()}
+                        title="Cambiar clima dinámico (Ventisca / Lluvia Ácida / Ceniza)"
+                        className={`hidden xl:inline ${WEATHER_TEXT_CLASS[hud.weather]} whitespace-nowrap font-medium hover:underline cursor-pointer`}
+                      >
+                        {getWeatherGameplayEffects(hud.weather).label}
+                      </button>
+                    ) : (
+                      <span
+                        title={getWeatherGameplayEffects(hud.weather).handlingNote}
+                        className={`hidden xl:inline ${WEATHER_TEXT_CLASS[hud.weather]} whitespace-nowrap font-medium`}
+                      >
+                        {getWeatherGameplayEffects(hud.weather).label}
+                      </span>
+                    )}
                   </>
+                )}
+                {hud.isNightSector && (
+                  <span
+                    title="Operación Nocturna · Faros de combate activos"
+                    className="border border-indigo-400/55 bg-indigo-950/75 px-1 py-0.5 text-[10px] font-bold text-indigo-200 flex items-center gap-0.5 whitespace-nowrap shrink-0"
+                  >
+                    <Moon className="h-3 w-3 text-amber-300 shrink-0" />
+                    <span className="hidden xl:inline">Noct.</span>
+                  </span>
                 )}
               </>
             )}
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="pointer-events-auto flex items-center gap-1 bg-[#03171f]/88 border border-cyan-400/30 px-2 py-1 shadow-[0_4px_14px_rgba(0,0,0,0.45)] overflow-x-auto max-w-[78vw]">
             {hud && mode !== 'proving_grounds' && (
-              <div className="flex items-center gap-2 text-xs font-tabular mr-1">
-                <span className="text-slate-300">
+              <div className="flex items-center gap-1.5 text-[11px] font-tabular pr-1.5 mr-0.5 border-r border-cyan-400/25 shrink-0">
+                <span className="text-cyan-100/85">
                   Pts: <strong className="text-amber-400">{hud.score.toLocaleString('es-ES')}</strong>
                 </span>
                 {hud.streakMultiplier > 1 && (
@@ -871,9 +1032,13 @@ export function GameView({
                 {activeMutatorMults.bonusPct > 0 && (
                   <span
                     className="border border-rose-500/50 bg-rose-950/50 px-1.5 py-0.5 text-[10px] font-bold text-rose-200 whitespace-nowrap"
-                    title="Bonus por mutadores activos"
+                    title={
+                      mutators
+                        .map((id) => MUTATORS.find((m) => m.id === id)?.name ?? id)
+                        .join(' · ') + ` (+${activeMutatorMults.bonusPct}%)`
+                    }
                   >
-                    Mut x{activeMutatorMults.scoreMult.toFixed(2)}
+                    Mut ({mutators.length}) x{activeMutatorMults.scoreMult.toFixed(2)}
                   </span>
                 )}
                 {mode === 'boss_rush' && hud.bossRushStage && (
@@ -902,7 +1067,9 @@ export function GameView({
                     {hud.objective.label}:{' '}
                     {hud.objective.kind === 'capture_zone' || hud.objective.kind === 'escort_convoy'
                       ? `${hud.objective.progress}%`
-                      : `${hud.objective.progress}/${hud.objective.total}`}
+                      : hud.objective.kind === 'fob_siege'
+                        ? `${Math.max(0, hud.objective.total - hud.objective.progress)}s`
+                        : `${hud.objective.progress}/${hud.objective.total}`}
                   </span>
                 )}
                 {hud.conquestBases && hud.conquestBases.length > 0 && (
@@ -933,11 +1100,11 @@ export function GameView({
                   </span>
                 )}
                 {mode === 'time_attack' ? (
-                  <span className="text-slate-300">Bajas: {hud.totalKills}</span>
+                  <span className="text-cyan-100/85">Bajas: {hud.totalKills}</span>
                 ) : (
                   mode !== '4p_versus' &&
                   mode !== '4p_koth' && (
-                    <span className={hud.portalActive ? 'text-emerald-400 font-bold' : 'text-slate-300'}>
+                    <span className={hud.portalActive ? 'text-emerald-400 font-bold' : 'text-cyan-100/85'}>
                       {hud.portalActive ? 'PORTAL' : `Enem: ${hud.enemiesRemaining}`}
                     </span>
                   )
@@ -1007,7 +1174,7 @@ export function GameView({
                     ? 'bg-cyan-500/25 border-cyan-400 text-cyan-200'
                     : p1.abilityReady
                       ? 'bg-emerald-500/20 hover:bg-emerald-500/35 border-emerald-400 text-emerald-200 cursor-pointer'
-                      : 'bg-slate-900 border-slate-700 text-slate-400 cursor-not-allowed'
+                      : 'bg-[#05232e] border-cyan-400/45 text-cyan-200/70 cursor-not-allowed'
                 }`}
               >
                 <Zap className="h-3.5 w-3.5 shrink-0" />
@@ -1053,7 +1220,7 @@ export function GameView({
                 className={`bevel-btn relative overflow-hidden px-2.5 py-1 text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
                   p1.chargeShotReady
                     ? 'bg-cyan-500/20 hover:bg-cyan-500/35 border-cyan-400 text-cyan-200 cursor-pointer'
-                    : 'bg-slate-900 border-slate-700 text-slate-400 cursor-not-allowed'
+                    : 'bg-[#05232e] border-cyan-400/45 text-cyan-200/70 cursor-not-allowed'
                 }`}
               >
                 <Flame className="h-3.5 w-3.5 shrink-0" />
@@ -1093,11 +1260,11 @@ export function GameView({
                   hapticsEngine.uiTap();
                   handleSecondaryWeapon();
                 }}
-                title={`${SECONDARY_WEAPONS[hud.secondaryKind ?? 'missile'].name} · Tecla [E]`}
+                title={`${SECONDARY_WEAPONS[hud.secondaryKind ?? 'missile'].name} · Clic der. o [E]`}
                 className={`bevel-btn px-2.5 py-1 text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
                   (hud.secondaryAmmo ?? 0) > 0
                     ? 'bg-rose-500/20 hover:bg-rose-500/35 border-rose-400 text-rose-200 cursor-pointer'
-                    : 'bg-slate-900 border-slate-700 text-slate-500 cursor-not-allowed'
+                    : 'bg-[#05232e] border-cyan-400/45 text-cyan-200/50 cursor-not-allowed'
                 }`}
               >
                 <Rocket className="h-3.5 w-3.5 shrink-0" />
@@ -1106,8 +1273,14 @@ export function GameView({
                     ? 'PEM'
                     : hud.secondaryKind === 'mines'
                       ? 'Minas'
-                      : 'Misil'}{' '}
-                  [E] {hud.secondaryAmmo ?? 0}/{hud.secondaryMaxAmmo ?? 3}
+                      : hud.secondaryKind === 'napalm'
+                        ? 'Napalm'
+                        : hud.secondaryKind === 'rail_salvo'
+                          ? 'Rail'
+                          : hud.secondaryKind === 'cryo_nova'
+                            ? 'Crio'
+                            : 'Misil'}{' '}
+                  [RMB/E] {hud.secondaryAmmo ?? 0}/{hud.secondaryMaxAmmo ?? 3}
                 </span>
               </button>
             )}
@@ -1127,7 +1300,7 @@ export function GameView({
                     ? 'bg-sky-500/25 border-sky-400 text-sky-200'
                     : hud.airStrikeReady
                       ? 'bg-amber-500/20 hover:bg-amber-500/35 border-amber-400 text-amber-200 cursor-pointer'
-                      : 'bg-slate-900 border-slate-700 text-slate-400 cursor-not-allowed'
+                      : 'bg-[#05232e] border-cyan-400/45 text-cyan-200/70 cursor-not-allowed'
                 }`}
               >
                 <Plane className="h-3.5 w-3.5 shrink-0" />
@@ -1169,11 +1342,11 @@ export function GameView({
                   return { ...p, musicEnabled: next, sfxEnabled: next };
                 });
               }}
-              className="bevel-btn bg-slate-900 hover:bg-slate-800 px-2 py-1 text-xs text-slate-300 flex items-center gap-1 whitespace-nowrap shrink-0"
+              className="bevel-btn bg-[#05232e] hover:bg-[#093645] p-1 text-cyan-100/85 flex items-center justify-center shrink-0"
               title="Alternar música y audio"
+              aria-label="Audio"
             >
-              {profile.musicEnabled ? <Volume2 className="h-3.5 w-3.5 text-amber-400" /> : <VolumeX className="h-3.5 w-3.5 text-slate-500" />}
-              <span>Audio</span>
+              {profile.musicEnabled ? <Volume2 className="h-3.5 w-3.5 text-amber-400" /> : <VolumeX className="h-3.5 w-3.5 text-cyan-200/50" />}
             </button>
 
             <button
@@ -1185,15 +1358,15 @@ export function GameView({
                 if (next) hapticsEngine.uiTap();
                 onUpdateProfile((p) => ({ ...p, hapticsEnabled: next }));
               }}
-              className={`bevel-btn px-2 py-1 text-xs flex items-center gap-1 whitespace-nowrap shrink-0 ${
+              className={`bevel-btn p-1 flex items-center justify-center shrink-0 ${
                 hapticsOn
                   ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300'
-                  : 'bg-slate-900 text-slate-400 hover:bg-slate-800'
+                  : 'bg-[#05232e] text-cyan-200/70 hover:bg-[#093645]'
               }`}
               title="Alternar respuesta háptica y vibración"
+              aria-label="Háptica"
             >
               <Vibrate className="h-3.5 w-3.5" />
-              <span>Háptica</span>
             </button>
 
             <button
@@ -1203,15 +1376,15 @@ export function GameView({
                 hapticsEngine.uiTap();
                 onUpdateProfile((p) => ({ ...p, autoAimEnabled: !(p.autoAimEnabled ?? false) }));
               }}
-              className={`bevel-btn px-2 py-1 text-xs flex items-center gap-1 whitespace-nowrap shrink-0 ${
+              className={`bevel-btn p-1 flex items-center justify-center shrink-0 ${
                 autoAimOn
                   ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300'
-                  : 'bg-slate-900 text-slate-400 hover:bg-slate-800'
+                  : 'bg-[#05232e] text-cyan-200/70 hover:bg-[#093645]'
               }`}
               title="Alternar apuntado automático (Auto-Aim) · Tecla [T]"
+              aria-label="Auto-Aim"
             >
               <Crosshair className="h-3.5 w-3.5" />
-              <span>Auto-Aim [T]</span>
             </button>
 
             <button
@@ -1221,15 +1394,15 @@ export function GameView({
                 hapticsEngine.uiTap();
                 onUpdateProfile((p) => ({ ...p, postFxEnabled: !(p.postFxEnabled ?? true) }));
               }}
-              className={`bevel-btn px-2 py-1 text-xs flex items-center gap-1 whitespace-nowrap shrink-0 ${
+              className={`bevel-btn p-1 flex items-center justify-center shrink-0 ${
                 (profile.postFxEnabled ?? true)
                   ? 'bg-sky-500/20 border-sky-400 text-sky-300'
-                  : 'bg-slate-900 text-slate-400 hover:bg-slate-800'
+                  : 'bg-[#05232e] text-cyan-200/70 hover:bg-[#093645]'
               }`}
-              title="Alternar color grading y aberración cromática"
+              title="Alternar color grading y aberración cromática (Post-FX)"
+              aria-label="Post-FX"
             >
               <Sparkles className="h-3.5 w-3.5" />
-              <span>Post-FX</span>
             </button>
 
             <button
@@ -1239,14 +1412,90 @@ export function GameView({
                 hapticsEngine.uiTap();
                 onUpdateProfile((p) => ({ ...p, crtEnabled: !p.crtEnabled }));
               }}
-              className={`bevel-btn px-2 py-1 text-xs flex items-center gap-1 whitespace-nowrap shrink-0 ${
+              className={`bevel-btn p-1 flex items-center justify-center shrink-0 ${
                 profile.crtEnabled
                   ? 'bg-amber-500/20 border-amber-400 text-amber-300'
-                  : 'bg-slate-900 text-slate-400 hover:bg-slate-800'
+                  : 'bg-[#05232e] text-cyan-200/70 hover:bg-[#093645]'
               }`}
+              title="Alternar filtro CRT"
+              aria-label="CRT"
             >
               <Monitor className="h-3.5 w-3.5" />
-              <span>CRT</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={(e) => {
+                e.currentTarget.blur();
+                hapticsEngine.uiTap();
+                toggleView3D();
+              }}
+              className={`bevel-btn px-1.5 py-1 text-[11px] font-bold flex items-center gap-1 whitespace-nowrap shrink-0 ${
+                view3D
+                  ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300'
+                  : 'bg-[#05232e] text-cyan-200/70 hover:bg-[#093645]'
+              }`}
+              title="Alternar renderizado 3D WebGL / 2D clásico"
+            >
+              <Box className="h-3.5 w-3.5" />
+              <span>{view3D ? '3D' : '2D'}</span>
+            </button>
+
+            {view3D && (
+              <>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    hapticsEngine.uiTap();
+                    cycleCamera3D();
+                  }}
+                  className="bevel-btn bg-[#05232e] hover:bg-[#093645] border-sky-500/40 px-1.5 py-1 text-[11px] text-sky-300 flex items-center gap-1 whitespace-nowrap shrink-0"
+                  title="Cambiar cámara 3D (Táctica / Dinámica / Cercana / Aérea)"
+                >
+                  <Camera className="h-3.5 w-3.5" />
+                  <span className="hidden xl:inline">
+                    {profile.camera3DPreset === 'dynamic'
+                      ? 'Dinám.'
+                      : profile.camera3DPreset === 'close'
+                        ? 'Cerca'
+                        : profile.camera3DPreset === 'aerial'
+                          ? 'Aérea'
+                          : 'Táctica'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    hapticsEngine.uiTap();
+                    cycleQuality3D();
+                  }}
+                  className="bevel-btn bg-[#05232e] hover:bg-[#093645] px-1.5 py-1 text-[11px] text-cyan-100/85 flex items-center whitespace-nowrap shrink-0"
+                  title="Cambiar calidad gráfica 3D (Baja / Media / Alta)"
+                >
+                  <span>
+                    {profile.graphics3DQuality === 'low'
+                      ? 'Baja'
+                      : profile.graphics3DQuality === 'medium'
+                        ? 'Media'
+                        : 'Alta'}
+                  </span>
+                </button>
+              </>
+            )}
+
+            <button
+              type="button"
+              onClick={(e) => {
+                e.currentTarget.blur();
+                handleToggleFullscreen();
+              }}
+              className="bevel-btn bg-[#05232e] hover:bg-[#093645] p-1 text-cyan-100 flex items-center justify-center shrink-0"
+              title={isFullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'}
+              aria-label={isFullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'}
+            >
+              {isFullscreen ? <Minimize2 className="h-3.5 w-3.5 text-amber-300" /> : <Maximize2 className="h-3.5 w-3.5" />}
             </button>
 
             <button
@@ -1255,35 +1504,70 @@ export function GameView({
                 e.currentTarget.blur();
                 togglePause();
               }}
-              className="bevel-btn bg-slate-800 hover:bg-slate-700 px-2.5 py-1 text-xs font-semibold text-white flex items-center gap-1 whitespace-nowrap shrink-0"
+              className="bevel-btn bg-[#072e3b] hover:bg-[#0b4355] px-2 py-1 text-[11px] font-semibold text-white flex items-center gap-1 whitespace-nowrap shrink-0"
+              title="Pausa [Esc / P]"
             >
               {paused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
-              <span>{paused ? 'Reanudar' : 'Pausa'}</span>
+              <span className="hidden lg:inline">{paused ? 'Reanudar' : 'Pausa'}</span>
             </button>
           </div>
         </header>
       )}
 
-      {/* Desktop Boss Bar or Escort Convoy Bar if active */}
+      {/* Desktop Boss Bar or Escort Convoy Bar if active (floated cleanly over viewport) */}
       {!viewport.isPhone && hud?.isBossSector && (
-        <div className={`w-full max-w-[1280px] mt-0.5 px-1 shrink-0 transition-opacity duration-150 ${hudOpacityClass}`}>
-          <div className="flex items-center justify-between text-[11px] font-bold text-red-300 mb-0.5">
-            <span>{hud.bossName}</span>
-            <span className="font-tabular">
+        <div className={`pointer-events-none fixed top-11 left-1/2 -translate-x-1/2 z-[25] w-[min(90vw,740px)] bg-[#03171f]/80 border border-red-500/40 px-2.5 py-1 transition-opacity duration-150 ${hudOpacityClass}`}>
+          <div className="flex items-center justify-between text-[11px] font-bold text-red-300 mb-0.5 gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="truncate">{hud.bossName}</span>
+              <span className="px-1.5 py-0.5 border border-red-500/50 bg-red-950/70 text-[10px] font-tabular text-red-200 whitespace-nowrap">
+                FASE {hud.bossPhase === 3 ? 'III' : hud.bossPhase === 2 ? 'II' : 'I'}
+              </span>
+              {hud.bossTelegraphLabel && (
+                <span className="px-1.5 py-0.5 border border-rose-400/90 bg-rose-600/30 text-[10px] font-bold text-rose-100 whitespace-nowrap">
+                  {hud.bossTelegraphLabel}
+                </span>
+              )}
+              {hud.bossWeakpointExposed && (
+                <span className="px-1.5 py-0.5 border border-amber-400/80 bg-amber-500/20 text-[10px] font-bold text-amber-200 whitespace-nowrap">
+                  ¡NÚCLEOS EXPUESTOS!
+                </span>
+              )}
+            </div>
+            <span className="font-tabular shrink-0">
               {hud.bossHp} / {hud.bossMaxHp} HP
+              {hud.bossMaxShield && hud.bossMaxShield > 0 && hud.bossShield && hud.bossShield > 0
+                ? ` · ESC ${Math.ceil(hud.bossShield)}`
+                : ''}
             </span>
           </div>
-          <div className="h-2 w-full bg-slate-950 border border-red-900">
+          <div className="h-2 w-full bg-[#041d26] border border-red-900">
             <div
-              className="h-full bg-red-500 transition-all duration-100"
+              className={`h-full transition-all duration-100 ${
+                hud.bossWeakpointExposed
+                  ? 'bg-amber-400'
+                  : hud.bossPhase === 3
+                    ? 'bg-rose-500'
+                    : hud.bossPhase === 2
+                      ? 'bg-orange-500'
+                      : 'bg-red-500'
+              }`}
               style={{ width: `${Math.max(0, (hud.bossHp / hud.bossMaxHp) * 100)}%` }}
             />
           </div>
+          {hud.bossMaxShield && hud.bossMaxShield > 0 && hud.bossShield && hud.bossShield > 0 ? (
+            <div className="h-1 w-full bg-[#041d26] border-x border-b border-cyan-900/80">
+              <div
+                className="h-full bg-cyan-400 transition-all duration-100"
+                style={{ width: `${Math.max(0, (hud.bossShield / hud.bossMaxShield) * 100)}%` }}
+              />
+            </div>
+          ) : null}
         </div>
       )}
 
       {!viewport.isPhone && hud?.convoy && hud.convoy.hp > 0 && !hud.convoy.reached && (
-        <div className={`w-full max-w-[1280px] mt-0.5 px-1 shrink-0 transition-opacity duration-150 ${hudOpacityClass}`}>
+        <div className={`pointer-events-none fixed top-11 left-1/2 -translate-x-1/2 z-[25] w-[min(90vw,740px)] bg-[#03171f]/80 border border-cyan-500/40 px-2.5 py-1 transition-opacity duration-150 ${hudOpacityClass}`}>
           <div className="flex items-center justify-between text-[11px] font-bold text-cyan-200 mb-0.5">
             <span>
               Convoy Blindado ·{' '}
@@ -1295,7 +1579,7 @@ export function GameView({
               HP {hud.convoy.hp}/{hud.convoy.maxHp} · Ruta {hud.convoy.progress}%
             </span>
           </div>
-          <div className="h-2 w-full bg-slate-950 border border-cyan-900">
+          <div className="h-2 w-full bg-[#041d26] border border-cyan-900">
             <div
               className="h-full bg-cyan-400 transition-all duration-100"
               style={{ width: `${Math.max(0, (hud.convoy.hp / Math.max(1, hud.convoy.maxHp)) * 100)}%` }}
@@ -1304,25 +1588,42 @@ export function GameView({
         </div>
       )}
 
-      {/* Main 60 FPS Canvas Viewport (Auto-fits any screen size while preserving crisp pixel aspect ratio) */}
+      {!viewport.isPhone && hud?.fobSiege && hud.fobSiege.hp > 0 && (
+        <div className={`pointer-events-none fixed top-11 left-1/2 -translate-x-1/2 z-[25] w-[min(90vw,740px)] bg-[#03171f]/80 border border-sky-500/40 px-2.5 py-1 transition-opacity duration-150 ${hudOpacityClass}`}>
+          <div className="flex items-center justify-between text-[11px] font-bold mb-0.5">
+            <span className={hud.fobSiege.underAttack ? 'text-rose-300 animate-pulse' : 'text-sky-200'}>
+              Base Aliada (FOB) · Oleada {hud.fobSiege.wavesSpawned}{' '}
+              {hud.fobSiege.underAttack ? '· ¡BAJO FUEGO!' : '· Perímetro activo'}
+            </span>
+            <span className="font-tabular text-cyan-200">
+              HP {hud.fobSiege.hp}/{hud.fobSiege.maxHp} · {hud.fobSiege.remainingSec > 0 ? `Resiste ${hud.fobSiege.remainingSec}s` : 'Asegurada'}
+            </span>
+          </div>
+          <div className="h-2 w-full bg-[#041d26] border border-sky-900">
+            <div
+              className={`h-full transition-all duration-100 ${hud.fobSiege.underAttack ? 'bg-rose-500' : 'bg-sky-400'}`}
+              style={{ width: `${Math.max(0, (hud.fobSiege.hp / Math.max(1, hud.fobSiege.maxHp)) * 100)}%` }}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Main 60 FPS Canvas Viewport (Full-viewport edge-to-edge in 3D, maximized crisp aspect ratio in 2D) */}
       <main
         ref={mainContainerRef}
-        className={`relative flex-1 min-h-0 w-full flex items-center justify-center overflow-hidden ${
-          viewport.isPhone ? 'm-0 p-0' : ''
-        }`}
+        className="relative flex-1 min-h-0 h-full w-full flex items-center justify-center overflow-hidden m-0 p-0"
       >
         <div
           style={
-            fittedSize
+            !view3D && fittedSize
               ? { width: `${fittedSize.width}px`, height: `${fittedSize.height}px` }
               : undefined
           }
+          onContextMenu={(e) => e.preventDefault()}
           className={`relative bg-black overflow-hidden flex items-center justify-center ${
-            viewport.isPhone
-              ? fittedSize
-                ? ''
-                : 'h-full w-full'
-              : 'border-2 border-slate-800 shadow-2xl'
+            view3D || viewport.isPhone
+              ? 'h-full w-full'
+              : 'border border-cyan-400/25 shadow-2xl'
           }`}
         >
           <canvas
@@ -1358,14 +1659,195 @@ export function GameView({
               }
             }}
             className={`pixel-canvas block w-full h-full cursor-crosshair touch-none ${
+              view3D ? 'opacity-0' : ''
+            } ${
               p1 && p1.hp > 0 && p1.hp <= p1.maxHp * 0.3
                 ? 'crt-danger-flicker chromatic-glitch-intense'
                 : ''
             }`}
           />
+          {view3D && (
+            <div
+              ref={canvas3DMountRef}
+              className="pointer-events-none absolute inset-0 z-[5]"
+            />
+          )}
           {profile.crtEnabled && (
             <div className="crt-overlay pointer-events-none absolute inset-0 z-10" />
           )}
+          {!paused &&
+            !sectorClearInfo &&
+            !gameOverInfo &&
+            hud?.radioComms && (() => {
+              const rc = hud.radioComms;
+              const pct = Math.max(0, Math.min(100, Math.round((rc.ttl / Math.max(0.1, rc.maxTtl)) * 100)));
+              const txActive = soundEngine.isRadioTransmitting() || rc.ttl > rc.maxTtl * 0.45;
+              const toneStyle =
+                rc.tone === 'alert'
+                  ? 'border-rose-400/85 text-rose-100'
+                  : rc.tone === 'warn'
+                    ? 'border-amber-400/85 text-amber-100'
+                    : rc.tone === 'success'
+                      ? 'border-emerald-400/85 text-emerald-100'
+                      : 'border-cyan-400/85 text-cyan-100';
+              const barStyle =
+                rc.tone === 'alert'
+                  ? 'bg-rose-400'
+                  : rc.tone === 'warn'
+                    ? 'bg-amber-400'
+                    : rc.tone === 'success'
+                      ? 'bg-emerald-400'
+                      : 'bg-cyan-400';
+              const txBadgeStyle =
+                rc.tone === 'alert'
+                  ? 'bg-rose-500/25 border-rose-400/70 text-rose-200'
+                  : rc.tone === 'warn'
+                    ? 'bg-amber-500/25 border-amber-400/70 text-amber-200'
+                    : rc.tone === 'success'
+                      ? 'bg-emerald-500/25 border-emerald-400/70 text-emerald-200'
+                      : 'bg-cyan-500/25 border-cyan-400/70 text-cyan-200';
+              return (
+                <div
+                  role="status"
+                  aria-live="polite"
+                  className={`pointer-events-none fixed left-1/2 -translate-x-1/2 z-[22] w-[min(92%,520px)] ${
+                    viewport.isPhone ? 'top-16' : hudCfg.showSquadStrip ? 'bottom-16' : 'bottom-3'
+                  }`}
+                >
+                  <div className={`relative overflow-hidden bg-[#03131b]/95 border px-3 py-1.5 shadow-[0_8px_26px_rgba(0,0,0,0.78)] ${toneStyle}`}>
+                    <div className="flex items-center justify-between gap-2 text-[9px] uppercase tracking-[0.14em] opacity-85 mb-0.5 border-b border-white/10 pb-0.5">
+                      <div className="flex items-center gap-1.5 font-mono">
+                        <span
+                          className={`inline-flex items-center gap-1 border px-1 py-0 text-[8px] font-bold ${txBadgeStyle}`}
+                        >
+                          <span
+                            className={`h-1.5 w-1.5 ${barStyle} ${txActive ? 'animate-ping' : 'opacity-60'}`}
+                          />
+                          {txActive ? 'TX' : 'RX'}
+                        </span>
+                        <span>{rc.channel ?? 'VHF-1 · MANDO'}</span>
+                      </div>
+                      <div className="flex items-end gap-0.5 h-2.5" aria-hidden="true">
+                        <span className={`w-0.5 ${barStyle} ${txActive ? 'h-2.5 animate-pulse' : 'h-1 opacity-40'}`} />
+                        <span className={`w-0.5 ${barStyle} ${txActive ? 'h-1.5 animate-pulse' : 'h-0.5 opacity-40'}`} />
+                        <span className={`w-0.5 ${barStyle} ${txActive ? 'h-2.5 animate-pulse' : 'h-1 opacity-40'}`} />
+                        <span className={`w-0.5 ${barStyle} ${txActive ? 'h-2 animate-pulse' : 'h-0.5 opacity-40'}`} />
+                        <span className={`w-0.5 ${barStyle} ${txActive ? 'h-1 animate-pulse' : 'h-0.5 opacity-40'}`} />
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 text-[11px]">
+                      <Radio className={`h-3.5 w-3.5 shrink-0 text-current ${txActive ? 'animate-pulse' : ''}`} />
+                      <span className="font-tactical font-bold uppercase tracking-wider shrink-0 opacity-95">
+                        [{rc.speaker}]
+                      </span>
+                      <span className="truncate font-medium">{rc.text}</span>
+                    </div>
+                    <div
+                      className={`absolute bottom-0 left-0 h-0.5 transition-all duration-100 ${barStyle}`}
+                      style={{ width: `${pct}%` }}
+                    />
+                  </div>
+                </div>
+              );
+            })()}
+          {!paused &&
+            !sectorClearInfo &&
+            !gameOverInfo &&
+            p1 &&
+            p1.alive &&
+            p1.hp > 0 &&
+            (p1.hp <= p1.maxHp * 0.3 || (hud?.damageIndicators?.length ?? 0) > 0) && (() => {
+              const isLowHp = p1.hp <= p1.maxHp * 0.3;
+              const hasShieldHit = (hud?.damageIndicators ?? []).some((i) => i.shield);
+              const hasHullHit = (hud?.damageIndicators ?? []).some((i) => !i.shield);
+              const vigColor = hasHullHit
+                ? 'rgba(225,29,72,0.38)'
+                : hasShieldHit
+                  ? 'rgba(6,182,212,0.34)'
+                  : 'rgba(220,38,38,0.28)';
+              return (
+                <div
+                  aria-hidden="true"
+                  className={`pointer-events-none absolute inset-0 z-[12] transition-opacity duration-150 ${
+                    isLowHp && !hasHullHit && !hasShieldHit ? 'opacity-75' : 'opacity-95'
+                  }`}
+                  style={{
+                    boxShadow: `inset 0 0 ${hasHullHit || hasShieldHit ? '96px 18px' : '72px 10px'} ${vigColor}`,
+                  }}
+                />
+              );
+            })()}
+          {!paused &&
+            !sectorClearInfo &&
+            !gameOverInfo &&
+            ((hud?.damageIndicators?.length ?? 0) > 0 || Boolean(hud?.hitmarker)) && (
+              <div className="pointer-events-none absolute inset-0 z-[15] flex items-center justify-center overflow-hidden">
+                <svg
+                  viewBox="-160 -160 320 320"
+                  className="h-[min(62vw,62vh)] w-[min(62vw,62vh)]"
+                  aria-hidden="true"
+                >
+                  {(hud?.damageIndicators ?? []).map((ind) => {
+                    const deg = (ind.angle * 180) / Math.PI;
+                    const alpha = Math.max(0, Math.min(1, ind.ttl / Math.max(0.01, ind.maxTtl))) * ind.intensity;
+                    const strokeCol = ind.shield ? '#22d3ee' : '#fb7185';
+                    const glowCol = ind.shield ? '#0891b2' : '#e11d48';
+                    return (
+                      <g key={ind.id} transform={`rotate(${deg})`} opacity={alpha}>
+                        <path
+                          d="M 108 -34 A 113 113 0 0 1 108 34"
+                          fill="none"
+                          stroke={glowCol}
+                          strokeWidth="12"
+                          strokeLinecap="round"
+                          opacity="0.38"
+                        />
+                        <path
+                          d="M 110 -30 A 114 114 0 0 1 110 30"
+                          fill="none"
+                          stroke={strokeCol}
+                          strokeWidth="4.5"
+                          strokeLinecap="round"
+                        />
+                        <polygon points="124,0 112,-8 112,8" fill={strokeCol} />
+                      </g>
+                    );
+                  })}
+                  {hud?.hitmarker && (() => {
+                    const hm = hud.hitmarker;
+                    const k = Math.max(0, Math.min(1, hm.ttl / Math.max(0.01, hm.maxTtl)));
+                    const color =
+                      hm.kind === 'kill'
+                        ? '#fb7185'
+                        : hm.kind === 'crit'
+                          ? '#facc15'
+                          : '#e2e8f0';
+                    const outer = hm.kind === 'kill' ? 20 : hm.kind === 'crit' ? 18 : 14;
+                    const inner = hm.kind === 'kill' ? 7 : 6;
+                    const sw = hm.kind === 'kill' ? 3.2 : hm.kind === 'crit' ? 2.8 : 2.2;
+                    return (
+                      <g key={`hm-${hm.id}`} opacity={k}>
+                        {(hm.kind === 'crit' || hm.kind === 'kill') && (
+                          <circle
+                            cx="0"
+                            cy="0"
+                            r={outer + (1 - k) * 14}
+                            fill="none"
+                            stroke={color}
+                            strokeWidth="2"
+                            opacity={k * 0.65}
+                          />
+                        )}
+                        <line x1={-outer} y1={-outer} x2={-inner} y2={-inner} stroke={color} strokeWidth={sw} strokeLinecap="round" />
+                        <line x1={outer} y1={-outer} x2={inner} y2={-inner} stroke={color} strokeWidth={sw} strokeLinecap="round" />
+                        <line x1={-outer} y1={outer} x2={-inner} y2={inner} stroke={color} strokeWidth={sw} strokeLinecap="round" />
+                        <line x1={outer} y1={outer} x2={inner} y2={inner} stroke={color} strokeWidth={sw} strokeLinecap="round" />
+                      </g>
+                    );
+                  })()}
+                </svg>
+              </div>
+            )}
 
           {!paused &&
             !sectorClearInfo &&
@@ -1427,16 +1909,18 @@ export function GameView({
                   className={`pointer-events-none select-none z-20 transition-opacity duration-150 ${hudOpacityClass} ${
                     viewport.isPhone
                       ? 'fixed top-14 left-2.5 pl-[env(safe-area-inset-left)]'
-                      : 'absolute top-2.5 left-1/2 -translate-x-1/2'
+                      : hud?.isBossSector
+                        ? 'fixed top-24 left-1/2 -translate-x-1/2'
+                        : 'fixed top-12 left-1/2 -translate-x-1/2'
                   }`}
                 >
                   <div
-                    className={`bg-[#090C11]/88 border shadow-[0_2px_0_#05070A] px-3.5 py-2 flex items-center gap-3.5 ${
+                    className={`bg-[#041d26]/88 border shadow-[0_2px_12px_rgba(0,0,0,0.45)] px-3.5 py-2 flex items-center gap-3.5 ${
                       urgent
                         ? 'border-red-500/90'
                         : warning
                           ? 'border-amber-400/85'
-                          : 'border-slate-700/90'
+                          : 'border-cyan-400/50'
                     }`}
                   >
                     <div className="flex items-center gap-2">
@@ -1466,20 +1950,20 @@ export function GameView({
 
                     <div className="flex flex-col items-start gap-1 min-w-[78px]">
                       <div className="w-full flex items-center justify-between gap-2 leading-none">
-                        <span className="font-pixel text-[9px] text-slate-400">RACHA</span>
+                        <span className="font-pixel text-[9px] text-cyan-200/70">RACHA</span>
                         <span
                           className={`font-pixel font-tabular text-[11px] leading-none ${
                             hud.streakMultiplier >= 4
                               ? 'text-emerald-400'
                               : hud.streakMultiplier >= 2
                                 ? 'text-amber-300'
-                                : 'text-slate-300'
+                                : 'text-cyan-100/85'
                           }`}
                         >
                           x{hud.streakMultiplier}
                         </span>
                       </div>
-                      <div className="w-full h-1 bg-slate-900 border border-slate-800">
+                      <div className="w-full h-1 bg-[#05232e] border border-cyan-400/35">
                         <div
                           className={`h-full transition-all duration-75 ${
                             hud.streakMultiplier >= 4
@@ -1497,21 +1981,94 @@ export function GameView({
               );
             })()}
 
+          {/* Universal Active Kill Streak / Combo Banner (all modes except Time Attack clock box) */}
+          {hud &&
+            hud.timeRemaining === null &&
+            hud.combo >= 2 &&
+            hud.comboTimer > 0 &&
+            !gameOverInfo &&
+            (() => {
+              const tier = getStreakTierInfo(hud.combo, mode);
+              const pct = Math.max(
+                0,
+                Math.min(100, Math.round((hud.comboTimer / Math.max(0.1, hud.comboMaxTimer)) * 100))
+              );
+              const borderCls =
+                tier.accent === 'emerald'
+                  ? 'border-emerald-400/90'
+                  : tier.accent === 'orange'
+                    ? 'border-orange-400/90'
+                    : tier.accent === 'amber'
+                      ? 'border-amber-400/90'
+                      : 'border-sky-400/80';
+              const textCls =
+                tier.accent === 'emerald'
+                  ? 'text-emerald-300'
+                  : tier.accent === 'orange'
+                    ? 'text-orange-300'
+                    : tier.accent === 'amber'
+                      ? 'text-amber-300'
+                      : 'text-sky-300';
+              const barCls =
+                tier.accent === 'emerald'
+                  ? 'bg-emerald-400'
+                  : tier.accent === 'orange'
+                    ? 'bg-orange-400'
+                    : tier.accent === 'amber'
+                      ? 'bg-amber-400'
+                      : 'bg-sky-400';
+              return (
+                <div
+                  className={`pointer-events-none select-none z-20 transition-opacity duration-150 ${hudOpacityClass} ${
+                    viewport.isPhone
+                      ? 'fixed top-14 left-2.5 pl-[env(safe-area-inset-left)]'
+                      : hud.isBossSector
+                        ? 'fixed top-24 left-1/2 -translate-x-1/2'
+                        : 'fixed top-12 left-1/2 -translate-x-1/2'
+                  }`}
+                >
+                  <div
+                    className={`bg-[#041d26]/90 border ${borderCls} shadow-[0_2px_14px_rgba(0,0,0,0.5)] px-3 py-1.5 min-w-[148px] flex flex-col gap-1`}
+                  >
+                    <div className="flex items-center justify-between gap-2.5 leading-none">
+                      <span className={`font-pixel font-tabular text-xs font-bold ${textCls}`}>
+                        x{hud.combo}
+                      </span>
+                      <span className={`font-pixel text-[10px] tracking-wide ${textCls}`}>
+                        {tier.label || 'COMBO'}
+                      </span>
+                    </div>
+                    {tier.bonusLabel && (
+                      <div className="text-[9px] font-bold text-cyan-100/85 tracking-wide leading-none text-center">
+                        {tier.bonusLabel}
+                      </div>
+                    )}
+                    <div className="w-full h-1 bg-[#05232e] border border-white/15">
+                      <div
+                        className={`h-full transition-all duration-75 ${barCls}`}
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
+
           {/* Phone Fullscreen Translucent Floating HUD (Portrait & Landscape) */}
           {viewport.isPhone && (
             <div className={`pointer-events-none fixed top-2 inset-x-2.5 pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] pt-[env(safe-area-inset-top)] z-20 flex items-start justify-between gap-2 transition-opacity duration-150 ${hudOpacityClass}`}>
               <div className="flex flex-col gap-1 min-w-0">
                 {p1 && (
-                  <div className="bg-slate-950/50 backdrop-blur-[2px] border border-white/15 px-2.5 py-1.5 text-xs font-tabular flex flex-wrap items-center gap-2 text-slate-100">
+                  <div className="bg-[#041d26]/82 border border-white/15 px-2.5 py-1.5 text-xs font-tabular flex flex-wrap items-center gap-2 text-cyan-50">
                     <span className="font-bold text-amber-400">P1</span>
-                    <div className={`${isPhonePortrait ? 'w-14' : 'w-20'} h-2 bg-slate-900/80 border border-white/15`}>
+                    <div className={`${isPhonePortrait ? 'w-14' : 'w-20'} h-2 bg-[#062834]/84 border border-white/15`}>
                       <div
                         className="h-full bg-emerald-400 transition-all duration-75"
                         style={{ width: `${Math.max(0, Math.round((p1.hp / p1.maxHp) * 100))}%` }}
                       />
                     </div>
                     {p1.maxShield > 0 && (
-                      <div className="w-10 h-2 bg-slate-900/80 border border-white/15">
+                      <div className="w-10 h-2 bg-[#062834]/84 border border-white/15">
                         <div
                           className="h-full bg-sky-400"
                           style={{ width: `${Math.round((p1.shield / p1.maxShield) * 100)}%` }}
@@ -1519,7 +2076,7 @@ export function GameView({
                       </div>
                     )}
                     {!isPhonePortrait && (
-                      <span className="text-slate-200">
+                      <span className="text-cyan-100">
                         {p1.hp}/{p1.maxHp}
                       </span>
                     )}
@@ -1548,7 +2105,7 @@ export function GameView({
                             ) : (
                               mode !== '4p_versus' &&
                               mode !== '4p_koth' && (
-                                <span className={hud.portalActive ? 'text-emerald-400 font-bold' : 'text-slate-300'}>
+                                <span className={hud.portalActive ? 'text-emerald-400 font-bold' : 'text-cyan-100/85'}>
                                   {hud.portalActive ? 'PORTAL' : `E:${hud.enemiesRemaining}`}
                                 </span>
                               )
@@ -1569,14 +2126,30 @@ export function GameView({
                 )}
 
                 {hud?.isBossSector && (
-                  <div className="bg-slate-950/55 backdrop-blur-[2px] border border-red-500/40 px-2.5 py-1.5 w-60">
-                    <div className="flex items-center justify-between text-[10px] font-bold text-red-300 mb-0.5">
-                      <span className="truncate">{hud.bossName}</span>
-                      <span className="font-tabular">{hud.bossHp}</span>
+                  <div className="bg-[#041d26]/88 border border-red-500/40 px-2.5 py-1.5 w-60">
+                    <div className="flex items-center justify-between text-[10px] font-bold text-red-300 mb-0.5 gap-1.5">
+                      <span className="truncate">
+                        {hud.bossName} · F{hud.bossPhase ?? 1}
+                      </span>
+                      <span className="font-tabular shrink-0">
+                        {hud.bossTelegraphLabel
+                          ? hud.bossTelegraphLabel
+                          : hud.bossWeakpointExposed
+                            ? '¡NÚCLEOS!'
+                            : hud.bossHp}
+                      </span>
                     </div>
-                    <div className="h-2 w-full bg-slate-950/80 border border-red-900/70">
+                    <div className="h-2 w-full bg-[#041d26]/86 border border-red-900/70">
                       <div
-                        className="h-full bg-red-500 transition-all duration-100"
+                        className={`h-full transition-all duration-100 ${
+                          hud.bossWeakpointExposed
+                            ? 'bg-amber-400'
+                            : hud.bossPhase === 3
+                              ? 'bg-rose-500'
+                              : hud.bossPhase === 2
+                                ? 'bg-orange-500'
+                                : 'bg-red-500'
+                        }`}
                         style={{ width: `${Math.max(0, (hud.bossHp / hud.bossMaxHp) * 100)}%` }}
                       />
                     </div>
@@ -1584,17 +2157,36 @@ export function GameView({
                 )}
 
                 {hud?.convoy && hud.convoy.hp > 0 && !hud.convoy.reached && (
-                  <div className="bg-slate-950/55 backdrop-blur-[2px] border border-cyan-500/40 px-2.5 py-1.5 w-60">
+                  <div className="bg-[#041d26]/82 border border-cyan-500/40 px-2.5 py-1.5 w-60">
                     <div className="flex items-center justify-between text-[10px] font-bold text-cyan-200 mb-0.5">
                       <span className="truncate">
                         CONVOY {hud.convoy.escorted ? '· ESCOLTA' : ''}
                       </span>
                       <span className="font-tabular">{hud.convoy.progress}%</span>
                     </div>
-                    <div className="h-2 w-full bg-slate-950/80 border border-cyan-900/70">
+                    <div className="h-2 w-full bg-[#041d26]/86 border border-cyan-900/70">
                       <div
                         className="h-full bg-cyan-400 transition-all duration-100"
                         style={{ width: `${Math.max(0, (hud.convoy.hp / Math.max(1, hud.convoy.maxHp)) * 100)}%` }}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {hud?.fobSiege && hud.fobSiege.hp > 0 && (
+                  <div className={`bg-[#041d26]/82 border px-2.5 py-1.5 w-60 ${hud.fobSiege.underAttack ? 'border-rose-500/70' : 'border-sky-500/40'}`}>
+                    <div className="flex items-center justify-between text-[10px] font-bold text-sky-200 mb-0.5">
+                      <span className="truncate">
+                        BASE FOB {hud.fobSiege.underAttack ? '· ¡ATAQUE!' : ''}
+                      </span>
+                      <span className="font-tabular">
+                        {hud.fobSiege.remainingSec > 0 ? `${hud.fobSiege.remainingSec}s` : 'SEGURA'}
+                      </span>
+                    </div>
+                    <div className="h-2 w-full bg-[#041d26]/86 border border-sky-900/70">
+                      <div
+                        className={`h-full transition-all duration-100 ${hud.fobSiege.underAttack ? 'bg-rose-500' : 'bg-sky-400'}`}
+                        style={{ width: `${Math.max(0, (hud.fobSiege.hp / Math.max(1, hud.fobSiege.maxHp)) * 100)}%` }}
                       />
                     </div>
                   </div>
@@ -1607,16 +2199,52 @@ export function GameView({
                   onClick={(e) => {
                     e.currentTarget.blur();
                     hapticsEngine.uiTap();
+                    toggleView3D();
+                  }}
+                  className={`border p-2 text-[11px] font-bold leading-none ${
+                    view3D
+                      ? 'bg-emerald-500/25 border-emerald-400/60 text-emerald-300'
+                      : 'bg-[#041d26]/82 border-white/20 text-cyan-100/85'
+                  }`}
+                  title="Alternar renderizado 3D WebGL / 2D clásico"
+                >
+                  {view3D ? '3D' : '2D'}
+                </button>
+                {view3D && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      hapticsEngine.uiTap();
+                      cycleCamera3D();
+                    }}
+                    className="border p-2 text-[11px] font-bold leading-none bg-[#041d26]/82 border-sky-400/50 text-sky-300"
+                    title="Cambiar cámara 3D"
+                  >
+                    {profile.camera3DPreset === 'dynamic'
+                      ? 'DIN'
+                      : profile.camera3DPreset === 'close'
+                        ? 'CER'
+                        : profile.camera3DPreset === 'aerial'
+                          ? 'AER'
+                          : 'TAC'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    hapticsEngine.uiTap();
                     onUpdateProfile((p) => {
                       const next = !p.musicEnabled;
                       soundEngine.setSettings(next, next);
                       return { ...p, musicEnabled: next, sfxEnabled: next };
                     });
                   }}
-                  className="bg-slate-950/50 backdrop-blur-[2px] border border-white/20 hover:bg-slate-900/75 p-2 text-slate-200"
+                  className="bg-[#041d26]/82 border border-white/20 hover:bg-[#062834]/88 p-2 text-cyan-100"
                   title="Alternar música y audio"
                 >
-                  {profile.musicEnabled ? <Volume2 className="h-4 w-4 text-amber-400" /> : <VolumeX className="h-4 w-4 text-slate-400" />}
+                  {profile.musicEnabled ? <Volume2 className="h-4 w-4 text-amber-400" /> : <VolumeX className="h-4 w-4 text-cyan-200/70" />}
                 </button>
                 <button
                   type="button"
@@ -1626,10 +2254,10 @@ export function GameView({
                     if (next) hapticsEngine.uiTap();
                     onUpdateProfile((p) => ({ ...p, hapticsEnabled: next }));
                   }}
-                  className={`backdrop-blur-[2px] border p-2 ${
+                  className={`border p-2 ${
                     hapticsOn
                       ? 'bg-emerald-500/25 border-emerald-400/50 text-emerald-300'
-                      : 'bg-slate-950/50 border-white/20 text-slate-400'
+                      : 'bg-[#041d26]/82 border-white/20 text-cyan-200/70'
                   }`}
                   title="Alternar vibración háptica"
                 >
@@ -1638,7 +2266,7 @@ export function GameView({
                 <button
                   type="button"
                   onClick={handleToggleFullscreen}
-                  className="bg-slate-950/50 backdrop-blur-[2px] border border-white/20 hover:bg-slate-900/75 p-2 text-slate-200"
+                  className="bg-[#041d26]/82 border border-white/20 hover:bg-[#062834]/88 p-2 text-cyan-100"
                   title={isFullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'}
                 >
                   {isFullscreen ? <Minimize2 className="h-4 w-4 text-sky-300" /> : <Maximize2 className="h-4 w-4 text-sky-300" />}
@@ -1646,7 +2274,7 @@ export function GameView({
                 <button
                   type="button"
                   onClick={togglePause}
-                  className="bg-slate-950/50 backdrop-blur-[2px] border border-white/20 hover:bg-slate-900/75 p-2 text-white"
+                  className="bg-[#041d26]/82 border border-white/20 hover:bg-[#062834]/88 p-2 text-white"
                   title={paused ? 'Reanudar' : 'Pausa'}
                 >
                   {paused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
@@ -1659,7 +2287,14 @@ export function GameView({
           {paused && !sectorClearInfo && !gameOverInfo && (
             photoModeOpen ? (
               <PhotoModeModal
-                renderFrame={(canvas, opts) => engineRef.current?.renderPhotoModeFrame(canvas, opts)}
+                is3D={view3D}
+                renderFrame={(canvas, opts) => {
+                  if (view3D && renderer3DRef.current) {
+                    renderer3DRef.current.capturePhoto3D(canvas, opts);
+                  } else {
+                    engineRef.current?.renderPhotoModeFrame(canvas, opts);
+                  }
+                }}
                 onClose={() => setPhotoModeOpen(false)}
               />
             ) : settingsOpen ? (
@@ -1685,27 +2320,27 @@ export function GameView({
 
           {/* Sector Clear Overlay + Between-Sector Field Shop */}
           {sectorClearInfo && (
-            <div className="absolute inset-0 z-40 flex items-center justify-center bg-black/80 p-3 overflow-y-auto">
-              <div className="bevel-panel p-5 sm:p-6 w-full max-w-xl text-center space-y-4 my-auto">
+            <div className="absolute inset-0 z-40 flex items-center justify-center bg-[#021218]/86 p-2 sm:p-3 overflow-hidden">
+              <div className="bastion-panel p-4 sm:p-6 w-full max-w-xl max-h-[92dvh] overflow-y-auto overscroll-contain text-center space-y-4">
                 <h3 className="font-pixel text-xs sm:text-sm text-emerald-400">
                   SECTOR {sectorClearInfo.sector} DESPEJADO
                 </h3>
-                <div className="border border-slate-800 bg-[#0D121A] p-3 text-xs space-y-1.5 text-left">
+                <div className="border border-cyan-400/35 bg-[#05212b]/92 p-3 text-xs space-y-1.5 text-left">
                   <div className="flex justify-between">
-                    <span className="text-slate-400">Puntuación acumulada</span>
+                    <span className="text-cyan-200/70">Puntuación acumulada</span>
                     <span className="font-tabular font-bold text-amber-400">
                       {sectorClearInfo.score.toLocaleString('es-ES')}
                     </span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-slate-400">Chatarra recogida</span>
+                    <span className="text-cyan-200/70">Chatarra recogida</span>
                     <span className="font-tabular font-bold text-white">
                       +{sectorClearInfo.scrapEarned}
                     </span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-slate-400">Daño recibido en sector</span>
-                    <span className="font-tabular text-slate-200">
+                    <span className="text-cyan-200/70">Daño recibido en sector</span>
+                    <span className="font-tabular text-cyan-100">
                       {sectorClearInfo.damageTakenInSector === 0
                         ? '0 (Bonificación Intocable +500)'
                         : sectorClearInfo.damageTakenInSector}
@@ -1714,13 +2349,13 @@ export function GameView({
                 </div>
 
                 {/* Between-Sector Field Shop */}
-                <div className="border border-slate-800 bg-[#0A0F17] p-3 text-left space-y-2.5">
+                <div className="border border-cyan-400/35 bg-[#041d26]/92 p-3 text-left space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="flex items-center gap-1.5 text-xs font-bold text-amber-300">
                       <Wrench className="h-3.5 w-3.5 shrink-0" />
                       <span>Taller Táctico de Sector</span>
                     </span>
-                    <span className="text-xs font-tabular text-slate-300">
+                    <span className="text-xs font-tabular text-cyan-100/85">
                       Chatarra:{' '}
                       <strong className="text-amber-400">{profile.scrap}</strong>
                     </span>
@@ -1740,8 +2375,8 @@ export function GameView({
                             bought
                               ? 'bg-emerald-950/50 border-emerald-500/70 text-emerald-200 cursor-default'
                               : canAfford
-                                ? 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-100'
-                                : 'bg-slate-950/80 border-slate-800/80 text-slate-500 cursor-not-allowed'
+                                ? 'bg-[#05232e] hover:bg-[#093645] border-cyan-400/45 text-cyan-50'
+                                : 'bg-[#041d26]/86 border-cyan-400/25 text-cyan-200/50 cursor-not-allowed'
                           }`}
                         >
                           <div className="flex items-center justify-between gap-2">
@@ -1758,7 +2393,7 @@ export function GameView({
                               {bought ? 'ADQUIRIDO' : `${item.cost} Ch.`}
                             </span>
                           </div>
-                          <div className="text-[11px] text-slate-400 leading-snug">
+                          <div className="text-[11px] text-cyan-200/70 leading-snug">
                             {item.desc}
                           </div>
                         </button>
@@ -1769,7 +2404,7 @@ export function GameView({
 
                 {/* Roguelite 1-of-3 Run Perk Picker */}
                 {mode !== 'tutorial' && perkChoices.length > 0 && (
-                  <div className="border border-slate-800 bg-[#0A0F17] p-3 text-left space-y-2.5">
+                  <div className="border border-cyan-400/35 bg-[#041d26]/92 p-3 text-left space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
                       <span className="flex items-center gap-1.5 text-xs font-bold text-sky-300">
                         <Sparkles className="h-3.5 w-3.5 shrink-0" />
@@ -1801,15 +2436,15 @@ export function GameView({
                               selected
                                 ? 'bg-emerald-950/50 border-emerald-400 text-emerald-100'
                                 : disabled
-                                  ? 'bg-slate-950/60 border-slate-800 text-slate-500 cursor-not-allowed'
-                                  : 'bg-slate-900 hover:bg-slate-800 border-sky-500/50 text-slate-100'
+                                  ? 'bg-[#041d26]/74 border-cyan-400/35 text-cyan-200/50 cursor-not-allowed'
+                                  : 'bg-[#05232e] hover:bg-[#093645] border-sky-500/50 text-cyan-50'
                             }`}
                           >
                             <div className="text-xs font-bold leading-tight">{perk.name}</div>
                             <div className="text-[10px] font-tabular font-bold text-amber-300">
                               {perk.shortLabel}
                             </div>
-                            <div className="text-[10px] text-slate-400 leading-snug">
+                            <div className="text-[10px] text-cyan-200/70 leading-snug">
                               {perk.desc}
                             </div>
                           </button>
@@ -1834,17 +2469,17 @@ export function GameView({
 
           {/* Survival Between-Waves Tactical Shop */}
           {survivalShopWave !== null && !gameOverInfo && (
-            <div className="absolute inset-0 z-40 flex items-center justify-center bg-black/82 p-3 overflow-y-auto">
-              <div className="bevel-panel p-5 sm:p-6 w-full max-w-xl text-center space-y-4 my-auto">
+            <div className="absolute inset-0 z-40 flex items-center justify-center bg-black/82 p-2 sm:p-3 overflow-hidden">
+              <div className="bastion-panel p-4 sm:p-6 w-full max-w-xl max-h-[92dvh] overflow-y-auto overscroll-contain text-center space-y-4">
                 <div className="flex items-center justify-center gap-2 text-violet-300">
                   <ShoppingBag className="h-5 w-5" />
                   <h3 className="font-pixel text-xs sm:text-sm">
                     TIENDA TÁCTICA · OLEADA {survivalShopWave}
                   </h3>
                 </div>
-                <div className="flex items-center justify-between border border-slate-800 bg-[#0D121A] px-3 py-2 text-xs">
-                  <span className="text-slate-300">Refuerzos entre oleadas de Supervivencia</span>
-                  <span className="font-tabular text-slate-300">
+                <div className="flex items-center justify-between border border-cyan-400/35 bg-[#05212b]/92 px-3 py-2 text-xs">
+                  <span className="text-cyan-100/85">Refuerzos entre oleadas de Supervivencia</span>
+                  <span className="font-tabular text-cyan-100/85">
                     Chatarra: <strong className="text-amber-400">{profile.scrap}</strong>
                   </span>
                 </div>
@@ -1863,8 +2498,8 @@ export function GameView({
                           bought
                             ? 'bg-emerald-950/50 border-emerald-500/70 text-emerald-200 cursor-default'
                             : canAfford
-                              ? 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-100'
-                              : 'bg-slate-950/80 border-slate-800/80 text-slate-500 cursor-not-allowed'
+                              ? 'bg-[#05232e] hover:bg-[#093645] border-cyan-400/45 text-cyan-50'
+                              : 'bg-[#041d26]/86 border-cyan-400/25 text-cyan-200/50 cursor-not-allowed'
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2">
@@ -1881,7 +2516,7 @@ export function GameView({
                             {bought ? 'ADQUIRIDO' : `${item.cost} Ch.`}
                           </span>
                         </div>
-                        <div className="text-[11px] text-slate-400 leading-snug">{item.desc}</div>
+                        <div className="text-[11px] text-cyan-200/70 leading-snug">{item.desc}</div>
                       </button>
                     );
                   })}
@@ -1900,8 +2535,8 @@ export function GameView({
 
           {/* Game Over / Victory Overlay */}
           {gameOverInfo && (
-            <div className="absolute inset-0 z-40 flex items-center justify-center bg-black/85 p-3">
-              <div className="bevel-panel p-6 w-full max-w-lg text-center space-y-4">
+            <div className="absolute inset-0 z-40 flex items-center justify-center bg-[#021218]/88 p-2 sm:p-3 overflow-hidden">
+              <div className="bastion-panel p-5 sm:p-6 w-full max-w-lg max-h-[92dvh] overflow-y-auto overscroll-contain text-center space-y-4">
                 <h3
                   className={`font-pixel text-sm sm:text-base ${
                     gameOverInfo.victory ? 'text-amber-400' : 'text-red-400'
@@ -1914,25 +2549,25 @@ export function GameView({
                     : 'BASTIÓN CAÍDO'}
                 </h3>
 
-                <div className="border border-slate-800 bg-[#0D121A] p-3 text-xs space-y-1.5 text-left">
+                <div className="border border-cyan-400/35 bg-[#05212b]/92 p-3 text-xs space-y-1.5 text-left">
                   <div className="flex justify-between">
-                    <span className="text-slate-400">Puntuación final</span>
+                    <span className="text-cyan-200/70">Puntuación final</span>
                     <span className="font-tabular font-bold text-amber-400">
                       {gameOverInfo.score.toLocaleString('es-ES')}
                     </span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-slate-400">
+                    <span className="text-cyan-200/70">
                       {mode === 'time_attack' ? 'Oleada alcanzada' : 'Sector / Ronda'}
                     </span>
                     <span className="font-tabular text-white">{gameOverInfo.sector}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-slate-400">Bajas totales</span>
+                    <span className="text-cyan-200/70">Bajas totales</span>
                     <span className="font-tabular text-white">{gameOverInfo.kills}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-slate-400">Chatarra obtenida</span>
+                    <span className="text-cyan-200/70">Chatarra obtenida</span>
                     <span className="font-tabular text-emerald-400">
                       +{gameOverInfo.scrapEarned}
                     </span>
@@ -1940,7 +2575,7 @@ export function GameView({
                 </div>
 
                 {gameOverInfo.matchSummary && gameOverInfo.matchSummary.players.length > 0 && (
-                  <div className="border border-slate-800 bg-[#0A0F17] p-3 text-left space-y-2 max-h-48 overflow-y-auto">
+                  <div className="border border-cyan-400/35 bg-[#041d26]/92 p-3 text-left space-y-2 max-h-48 overflow-y-auto">
                     <div className="flex items-center justify-between text-[11px] font-bold text-amber-300">
                       <span>Resumen de Combate y MVP</span>
                       {gameOverInfo.matchSummary.objectivesDone > 0 && (
@@ -1961,7 +2596,7 @@ export function GameView({
                             className={`border px-2.5 py-1.5 text-[11px] ${
                               pl.isMvp
                                 ? 'border-amber-400/70 bg-amber-950/25'
-                                : 'border-slate-800 bg-[#0D121A]'
+                                : 'border-cyan-400/35 bg-[#05212b]/92'
                             }`}
                           >
                             <div className="flex items-center justify-between gap-2">
@@ -1977,12 +2612,12 @@ export function GameView({
                                   </span>
                                 )}
                               </span>
-                              <span className="font-tabular text-slate-300 shrink-0">
+                              <span className="font-tabular text-cyan-100/85 shrink-0">
                                 {pl.kills} bajas · {acc}% prec.
                               </span>
                             </div>
-                            <div className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] font-tabular text-slate-400">
-                              <span>Daño: <strong className="text-slate-200">{pl.damageDealt}</strong></span>
+                            <div className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] font-tabular text-cyan-200/70">
+                              <span>Daño: <strong className="text-cyan-100">{pl.damageDealt}</strong></span>
                               <span>Recibido: <strong className="text-rose-300">{pl.damageTaken}</strong></span>
                               <span>Flanco/Retag.: <strong className="text-amber-300">{pl.flankCrits}/{pl.rearCrits}</strong></span>
                               {pl.revives > 0 && (
@@ -1994,7 +2629,7 @@ export function GameView({
                       })}
                     </div>
                     {gameOverInfo.matchSummary.medals && gameOverInfo.matchSummary.medals.length > 0 && (
-                      <div className="pt-1.5 border-t border-slate-800 space-y-1">
+                      <div className="pt-1.5 border-t border-cyan-400/35 space-y-1">
                         <div className="text-[10px] font-bold text-amber-300">Medallas tácticas</div>
                         <div className="flex flex-wrap gap-1.5">
                           {gameOverInfo.matchSummary.medals.map((md) => {
@@ -2065,7 +2700,7 @@ export function GameView({
                   <button
                     type="button"
                     onClick={() => setShowTelemetryModal(true)}
-                    className="bevel-btn w-full bg-slate-800 hover:bg-slate-700 border-slate-600 text-sky-300 py-2.5 text-xs font-bold flex items-center justify-center gap-2"
+                    className="bevel-btn w-full bg-[#072e3b] hover:bg-[#0b4355] border-cyan-400/55 text-sky-300 py-2.5 text-xs font-bold flex items-center justify-center gap-2"
                   >
                     <Activity className="h-4 w-4" />
                     Ver Mapa de Calor y Telemetría
@@ -2128,7 +2763,7 @@ export function GameView({
                   <button
                     type="button"
                     onClick={handleRestart}
-                    className="bevel-btn flex-1 bg-amber-500 hover:bg-amber-400 text-slate-950 border-amber-300 py-2 text-xs font-bold flex items-center justify-center gap-1.5"
+                    className="bevel-btn flex-1 bg-gradient-to-b from-emerald-400 to-emerald-600 hover:brightness-110 text-slate-950 border-emerald-200 shadow-[0_0_16px_rgba(16,185,129,0.32)] py-2 text-xs font-bold flex items-center justify-center gap-1.5"
                   >
                     <RotateCcw className="h-3.5 w-3.5" />
                     Jugar de Nuevo
@@ -2139,7 +2774,7 @@ export function GameView({
                       hapticsEngine.uiTap();
                       onExitToMenu();
                     }}
-                    className="bevel-btn flex-1 bg-slate-800 hover:bg-slate-700 text-slate-200 py-2 text-xs font-semibold"
+                    className="bevel-btn flex-1 bg-[#072e3b] hover:bg-[#0b4355] text-cyan-100 py-2 text-xs font-semibold"
                   >
                     Menú
                   </button>
@@ -2187,60 +2822,219 @@ export function GameView({
           />
         )}
 
-      {/* Desktop Bottom Squad Status Strip */}
-      {!viewport.isPhone && hudCfg.showSquadStrip && (
-        <footer className={`w-full max-w-[1600px] shrink-0 grid grid-cols-2 md:grid-cols-4 gap-2 px-2 transition-opacity duration-150 ${hudOpacityClass}`}>
-          {hud?.players.map((p) => {
+      {/* Desktop Bottom Squad Status Strip (compact floating overlay, high-contrast HP/shield/ammo readouts) */}
+      {!viewport.isPhone && hudCfg.showSquadStrip && hud && hud.players.length > 0 && (
+        <footer
+          className={`pointer-events-none fixed bottom-2 left-1/2 -translate-x-1/2 z-20 flex items-end justify-center gap-2 max-w-[calc(100vw-24px)] transition-opacity duration-150 ${hudOpacityClass}`}
+        >
+          {hud.players.map((p) => {
             const color = PLAYER_COLORS[p.id % PLAYER_COLORS.length];
-            const hpPct = Math.max(0, Math.round((p.hp / p.maxHp) * 100));
+            const hpPct = Math.max(0, Math.min(100, Math.round((p.hp / Math.max(1, p.maxHp)) * 100)));
+            const isLowHp = p.alive && !p.downed && hpPct <= 30;
+            const isMidHp = p.alive && !p.downed && hpPct > 30 && hpPct <= 55;
+            const hpBarColor = p.downed
+              ? '#EF4444'
+              : isLowHp
+                ? '#FB7185'
+                : isMidHp
+                  ? '#FBBF24'
+                  : color;
+            const shieldPct =
+              p.maxShield > 0
+                ? Math.max(0, Math.min(100, Math.round((p.shield / p.maxShield) * 100)))
+                : 0;
             const isPrestigeGold = p.id === 0 && (profile.prestigeLevel ?? 0) > 0;
+            const isP1 = p.id === 0;
+            const secKind = hud.secondaryKind ?? 'missile';
+            const secShort =
+              secKind === 'emp'
+                ? 'PEM'
+                : secKind === 'mines'
+                  ? 'MINAS'
+                  : secKind === 'napalm'
+                    ? 'NAPALM'
+                    : secKind === 'rail_salvo'
+                      ? 'RAIL'
+                      : secKind === 'cryo_nova'
+                        ? 'CRIO'
+                        : 'MISIL';
+            const secAmmo = hud.secondaryAmmo ?? 0;
+            const secMax = Math.max(1, hud.secondaryMaxAmmo ?? 3);
+
             return (
               <div
                 key={p.id}
-                className={`border px-3 py-2 flex flex-col gap-1 ${
-                  isPrestigeGold
-                    ? 'border-amber-400 bg-[#14151C] shadow-[0_0_12px_rgba(250,204,21,0.22)]'
-                    : 'border-slate-800 bg-[#10151E]'
+                className={`border px-2.5 py-1.5 flex flex-col gap-1 ${
+                  isP1 && hud.players.length === 1
+                    ? 'min-w-[330px] max-w-[410px]'
+                    : isP1
+                      ? 'min-w-[270px] max-w-[340px]'
+                      : 'min-w-[165px] max-w-[220px]'
+                } ${
+                  isLowHp
+                    ? 'border-rose-400 bg-[#1a070d]/92 shadow-[0_0_16px_rgba(244,63,94,0.38)]'
+                    : isPrestigeGold
+                      ? 'border-amber-400 bg-[#0d121a]/90 shadow-[0_0_12px_rgba(250,204,21,0.22)]'
+                      : 'border-cyan-400/45 bg-[#03171f]/90'
                 }`}
               >
-                <div className="flex items-center justify-between text-xs gap-2">
-                  <span className="font-bold truncate" style={{ color }}>
+                <div className="flex items-center justify-between text-[11px] gap-2 leading-none">
+                  <span className="font-bold truncate flex items-center gap-1" style={{ color }}>
                     {isPrestigeGold ? `★P${profile.prestigeLevel} · ` : ''}P{p.id + 1} · {p.callsign}
+                    {isLowHp && (
+                      <span className="px-1 py-0.5 bg-rose-500/25 border border-rose-400/80 text-rose-200 text-[9px] font-black tracking-wide">
+                        CRÍTICO
+                      </span>
+                    )}
                   </span>
-                  <div className="flex items-center gap-1.5 shrink-0 font-tabular">
+                  <div className="flex items-center gap-2 shrink-0 font-tabular">
                     {(p.overchargeStacks ?? 0) > 0 && (
                       <span className="text-[10px] font-bold text-amber-300">
                         +{p.overchargeStacks! * 15}%
                       </span>
                     )}
-                    <span className="text-slate-300">
+                    <span
+                      className={`text-[11px] font-bold flex items-center gap-0.5 ${
+                        isLowHp ? 'text-rose-200' : 'text-white'
+                      }`}
+                    >
+                      <Heart className="h-3 w-3 shrink-0 opacity-85" style={{ color: hpBarColor }} />
                       {p.downed
                         ? 'CAÍDO'
                         : !p.alive
                           ? 'DESTRUIDO'
                           : mode === '4p_versus'
-                            ? `Victorias: ${hud.versusWins[p.id] ?? 0}/3`
+                            ? `V:${hud.versusWins[p.id] ?? 0}/3`
                             : mode === '4p_koth'
-                              ? `Colina: ${hud.kothScores?.[p.id] ?? 0}%`
-                              : `HP ${p.hp}/${p.maxHp}`}
+                              ? `${hud.kothScores?.[p.id] ?? 0}%`
+                              : `${p.hp}/${p.maxHp}`}
                     </span>
+                    {p.maxShield > 0 && (
+                      <span className="text-[10px] font-bold text-cyan-200 flex items-center gap-0.5">
+                        <Shield className="h-3 w-3 shrink-0 text-cyan-400" />
+                        {Math.round(p.shield)}/{p.maxShield}
+                      </span>
+                    )}
                   </div>
                 </div>
-                <div className="h-2 w-full bg-slate-950 border border-slate-800">
+
+                {/* High-contrast segmented Hull HP bar */}
+                <div className="relative h-2 w-full bg-[#041d26] border border-cyan-400/40 overflow-hidden">
                   <div
-                    className="h-full transition-all duration-75"
+                    className="h-full transition-all duration-100"
                     style={{
                       width: `${hpPct}%`,
-                      backgroundColor: p.downed ? '#EF4444' : color,
+                      backgroundColor: hpBarColor,
+                    }}
+                  />
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0"
+                    style={{
+                      backgroundImage:
+                        'repeating-linear-gradient(to right, transparent 0, transparent calc(25% - 1px), rgba(2,10,16,0.55) calc(25% - 1px), rgba(2,10,16,0.55) 25%)',
                     }}
                   />
                 </div>
+
+                {/* Dedicated Shield energy bar */}
                 {p.maxShield > 0 && (
-                  <div className="h-1 w-full bg-slate-950">
+                  <div className="relative h-1.5 w-full bg-[#041d26] border border-cyan-500/30 overflow-hidden">
                     <div
-                      className="h-full bg-sky-400"
-                      style={{ width: `${Math.round((p.shield / p.maxShield) * 100)}%` }}
+                      className="h-full bg-gradient-to-r from-sky-500 to-cyan-300 transition-all duration-100"
+                      style={{ width: `${shieldPct}%` }}
                     />
+                  </div>
+                )}
+
+                {/* Compact P1 Ammo Pips + Tactical Cooldown Strip */}
+                {isP1 && (
+                  <div className="flex items-center justify-between gap-2 pt-0.5 text-[10px] leading-none">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <Rocket
+                        className={`h-3 w-3 shrink-0 ${
+                          secAmmo > 0 ? 'text-rose-300' : 'text-cyan-200/35'
+                        }`}
+                      />
+                      <span
+                        className={`font-bold tracking-tight shrink-0 ${
+                          secAmmo > 0 ? 'text-rose-100' : 'text-cyan-200/45'
+                        }`}
+                      >
+                        {secShort}
+                      </span>
+                      <div className="flex items-center gap-0.5" aria-label={`Munición secundaria ${secAmmo} de ${secMax}`}>
+                        {Array.from({ length: Math.min(8, secMax) }).map((_, idx) => (
+                          <span
+                            key={idx}
+                            className={`h-2 w-2.5 border transition-colors ${
+                              idx < secAmmo
+                                ? secKind === 'cryo_nova' || secKind === 'rail_salvo'
+                                  ? 'bg-sky-400 border-sky-200'
+                                  : 'bg-rose-400 border-rose-200'
+                                : 'bg-[#041d26] border-cyan-400/25'
+                            }`}
+                          />
+                        ))}
+                        {secMax > 8 && (
+                          <span className="font-tabular text-rose-200 font-bold ml-0.5">
+                            {secAmmo}/{secMax}
+                          </span>
+                        )}
+                      </div>
+                      <span className="text-[9px] text-cyan-200/60 font-mono">[RMB/E]</span>
+                    </div>
+
+                    <div className="flex items-center gap-1 shrink-0 font-tabular">
+                      {p.abilityName && (
+                        <div
+                          className={`relative overflow-hidden px-1.5 py-0.5 border flex items-center gap-0.5 ${
+                            p.abilityActive
+                              ? 'border-cyan-300 bg-cyan-500/25 text-cyan-100'
+                              : p.abilityReady
+                                ? 'border-emerald-400 bg-emerald-500/20 text-emerald-100'
+                                : 'border-cyan-400/30 bg-[#041d26] text-cyan-200/60'
+                          }`}
+                        >
+                          <Zap className="h-2.5 w-2.5 shrink-0" />
+                          <span>
+                            {p.abilityReady ? 'C' : `${Math.ceil(p.abilityCooldown ?? 0)}s`}
+                          </span>
+                        </div>
+                      )}
+                      {p.chargeShotSupported && (
+                        <div
+                          className={`px-1.5 py-0.5 border flex items-center gap-0.5 ${
+                            p.chargeShotReady
+                              ? 'border-cyan-300 bg-cyan-500/20 text-cyan-100'
+                              : 'border-cyan-400/30 bg-[#041d26] text-cyan-200/60'
+                          }`}
+                        >
+                          <Flame className="h-2.5 w-2.5 shrink-0" />
+                          <span>
+                            {p.chargeShotReady ? 'Q' : `${Math.ceil(p.chargeShotCooldown ?? 0)}s`}
+                          </span>
+                        </div>
+                      )}
+                      <div
+                        className={`px-1.5 py-0.5 border flex items-center gap-0.5 ${
+                          hud.airStrikeActive
+                            ? 'border-sky-300 bg-sky-500/25 text-sky-100'
+                            : hud.airStrikeReady
+                              ? 'border-amber-400 bg-amber-500/20 text-amber-100'
+                              : 'border-cyan-400/30 bg-[#041d26] text-cyan-200/60'
+                        }`}
+                      >
+                        <Plane className="h-2.5 w-2.5 shrink-0" />
+                        <span>
+                          {hud.airStrikeActive
+                            ? '!'
+                            : hud.airStrikeReady
+                              ? 'R'
+                              : `${Math.ceil(hud.airStrikeCooldown)}s`}
+                        </span>
+                      </div>
+                    </div>
                   </div>
                 )}
               </div>

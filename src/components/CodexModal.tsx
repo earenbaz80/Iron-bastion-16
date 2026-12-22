@@ -227,17 +227,17 @@ export function CodexModal({ profile, onClose }: CodexModalProps) {
   const unlockedBosses = new Set((profile.bossTrophies ?? []).map((t) => t.id));
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-3 backdrop-blur-sm">
-      <div className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl border-2 border-amber-500/40 bg-[#0d121c] shadow-2xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#021218]/86 p-2 sm:p-3 overflow-hidden">
+      <div className="bastion-panel flex max-h-[92dvh] w-full max-w-4xl flex-col overflow-hidden text-cyan-50">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-slate-700/80 bg-[#121927] px-5 py-3.5">
+        <div className="bastion-nameplate shrink-0 flex items-center justify-between px-5 py-3.5">
           <div className="flex items-center gap-2.5">
-            <BookOpen className="h-5 w-5 text-amber-400" />
+            <BookOpen className="h-5 w-5 text-cyan-300" />
             <div>
-              <h2 className="font-mono text-base font-black tracking-wider text-amber-300">
+              <h2 className="font-tactical text-base font-bold uppercase tracking-[0.18em] text-white">
                 CÓDICE TÁCTICO
               </h2>
-              <p className="font-mono text-[11px] text-slate-400">
+              <p className="font-mono text-[11px] text-cyan-200/70">
                 Archivo de hostiles, acorazados y peligros de bioma
               </p>
             </div>
@@ -245,7 +245,7 @@ export function CodexModal({ profile, onClose }: CodexModalProps) {
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg border border-slate-600 bg-slate-800/80 p-1.5 text-slate-300 transition hover:border-amber-400/60 hover:text-white"
+            className="rounded-lg border border-cyan-400/55 bg-[#072e3b]/86 p-1.5 text-cyan-100/85 transition hover:border-amber-400/60 hover:text-white"
             aria-label="Cerrar códice"
           >
             <X className="h-4 w-4" />
@@ -253,14 +253,14 @@ export function CodexModal({ profile, onClose }: CodexModalProps) {
         </div>
 
         {/* Tabs */}
-        <div className="flex flex-wrap gap-2 border-b border-slate-800 bg-[#0b1019] px-5 py-2.5">
+        <div className="shrink-0 flex flex-wrap gap-2 border-b border-cyan-400/30 bg-[#041d26]/95 px-5 py-2.5">
           <button
             type="button"
             onClick={() => setTab('enemies')}
             className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 font-mono text-xs font-bold transition whitespace-nowrap shrink-0 ${
               tab === 'enemies'
                 ? 'border-amber-400 bg-amber-500/20 text-amber-200'
-                : 'border-slate-700 bg-slate-900/60 text-slate-400 hover:text-slate-200'
+                : 'border-cyan-400/40 bg-[#062834]/72 text-cyan-200/70 hover:text-cyan-100'
             }`}
           >
             <Skull className="h-3.5 w-3.5" />
@@ -272,7 +272,7 @@ export function CodexModal({ profile, onClose }: CodexModalProps) {
             className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 font-mono text-xs font-bold transition whitespace-nowrap shrink-0 ${
               tab === 'bosses'
                 ? 'border-amber-400 bg-amber-500/20 text-amber-200'
-                : 'border-slate-700 bg-slate-900/60 text-slate-400 hover:text-slate-200'
+                : 'border-cyan-400/40 bg-[#062834]/72 text-cyan-200/70 hover:text-cyan-100'
             }`}
           >
             <ShieldAlert className="h-3.5 w-3.5" />
@@ -284,7 +284,7 @@ export function CodexModal({ profile, onClose }: CodexModalProps) {
             className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 font-mono text-xs font-bold transition whitespace-nowrap shrink-0 ${
               tab === 'hazards'
                 ? 'border-amber-400 bg-amber-500/20 text-amber-200'
-                : 'border-slate-700 bg-slate-900/60 text-slate-400 hover:text-slate-200'
+                : 'border-cyan-400/40 bg-[#062834]/72 text-cyan-200/70 hover:text-cyan-100'
             }`}
           >
             <Flame className="h-3.5 w-3.5" />
@@ -296,7 +296,7 @@ export function CodexModal({ profile, onClose }: CodexModalProps) {
             className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 font-mono text-xs font-bold transition whitespace-nowrap shrink-0 ${
               tab === 'synergies'
                 ? 'border-amber-400 bg-amber-500/20 text-amber-200'
-                : 'border-slate-700 bg-slate-900/60 text-slate-400 hover:text-slate-200'
+                : 'border-cyan-400/40 bg-[#062834]/72 text-cyan-200/70 hover:text-cyan-100'
             }`}
           >
             <Sparkles className="h-3.5 w-3.5" />
@@ -308,7 +308,7 @@ export function CodexModal({ profile, onClose }: CodexModalProps) {
             className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 font-mono text-xs font-bold transition whitespace-nowrap shrink-0 ${
               tab === 'arsenal'
                 ? 'border-amber-400 bg-amber-500/20 text-amber-200'
-                : 'border-slate-700 bg-slate-900/60 text-slate-400 hover:text-slate-200'
+                : 'border-cyan-400/40 bg-[#062834]/72 text-cyan-200/70 hover:text-cyan-100'
             }`}
           >
             <Swords className="h-3.5 w-3.5" />
@@ -320,7 +320,7 @@ export function CodexModal({ profile, onClose }: CodexModalProps) {
             className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 font-mono text-xs font-bold transition whitespace-nowrap shrink-0 ${
               tab === 'synergies'
                 ? 'border-amber-400 bg-amber-500/20 text-amber-200'
-                : 'border-slate-700 bg-slate-900/60 text-slate-400 hover:text-slate-200'
+                : 'border-cyan-400/40 bg-[#062834]/72 text-cyan-200/70 hover:text-cyan-100'
             }`}
           >
             <Sparkles className="h-3.5 w-3.5" />
@@ -332,7 +332,7 @@ export function CodexModal({ profile, onClose }: CodexModalProps) {
             className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 font-mono text-xs font-bold transition whitespace-nowrap shrink-0 ${
               tab === 'arsenal'
                 ? 'border-amber-400 bg-amber-500/20 text-amber-200'
-                : 'border-slate-700 bg-slate-900/60 text-slate-400 hover:text-slate-200'
+                : 'border-cyan-400/40 bg-[#062834]/72 text-cyan-200/70 hover:text-cyan-100'
             }`}
           >
             <Swords className="h-3.5 w-3.5" />
@@ -344,7 +344,7 @@ export function CodexModal({ profile, onClose }: CodexModalProps) {
             className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 font-mono text-xs font-bold transition whitespace-nowrap shrink-0 ${
               tab === 'tactics'
                 ? 'border-amber-400 bg-amber-500/20 text-amber-200'
-                : 'border-slate-700 bg-slate-900/60 text-slate-400 hover:text-slate-200'
+                : 'border-cyan-400/40 bg-[#062834]/72 text-cyan-200/70 hover:text-cyan-100'
             }`}
           >
             <Compass className="h-3.5 w-3.5" />
@@ -359,12 +359,12 @@ export function CodexModal({ profile, onClose }: CodexModalProps) {
               {ENEMY_CODEX.map((enemy) => (
                 <div
                   key={enemy.tier}
-                  className="rounded-lg border border-slate-700/80 bg-slate-900/70 p-3.5"
+                  className="rounded-lg border border-cyan-400/40 bg-[#062834]/78 p-3.5"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <h3 className="font-mono text-sm font-black text-white">{enemy.name}</h3>
-                      <p className="font-mono text-[10px] uppercase tracking-wider text-slate-400">
+                      <p className="font-mono text-[10px] uppercase tracking-wider text-cyan-200/70">
                         {enemy.role}
                       </p>
                     </div>
@@ -374,7 +374,7 @@ export function CodexModal({ profile, onClose }: CodexModalProps) {
                       {enemy.threat}
                     </span>
                   </div>
-                  <p className="mt-2 font-mono text-xs leading-relaxed text-slate-300">
+                  <p className="mt-2 font-mono text-xs leading-relaxed text-cyan-100/85">
                     {enemy.desc}
                   </p>
                   <div className="mt-2.5 rounded border border-sky-500/25 bg-sky-500/10 px-2.5 py-1.5 font-mono text-[11px] text-sky-200">
@@ -393,10 +393,10 @@ export function CodexModal({ profile, onClose }: CodexModalProps) {
                 return (
                   <div
                     key={boss.id}
-                    className="flex flex-col gap-3 rounded-lg border border-slate-700/80 bg-slate-900/70 p-3.5"
+                    className="flex flex-col gap-3 rounded-lg border border-cyan-400/40 bg-[#062834]/78 p-3.5"
                   >
                     <div className="flex items-center gap-3">
-                      <div className="shrink-0 overflow-hidden rounded-lg border border-slate-700 bg-[#080c14]">
+                      <div className="shrink-0 overflow-hidden rounded-lg border border-cyan-400/40 bg-[#041d26]">
                         <BossTrophyCanvas
                           bossVariant={boss.id}
                           biome={boss.defaultBiome}
@@ -415,7 +415,7 @@ export function CodexModal({ profile, onClose }: CodexModalProps) {
                             className={`rounded border px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase ${
                               defeated
                                 ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
-                                : 'border-slate-600 bg-slate-800 text-slate-400'
+                                : 'border-cyan-400/55 bg-[#072e3b] text-cyan-200/70'
                             }`}
                           >
                             {defeated ? 'DERROTADO' : `S-${boss.minSector}+`}
@@ -429,11 +429,11 @@ export function CodexModal({ profile, onClose }: CodexModalProps) {
                         </p>
                       </div>
                     </div>
-                    <p className="font-mono text-xs leading-relaxed text-slate-300">
+                    <p className="font-mono text-xs leading-relaxed text-cyan-100/85">
                       {boss.encounterSummary}
                     </p>
-                    <p className="font-mono text-[11px] text-slate-400">
-                      Armamento: <span className="text-slate-200">{boss.armamentNote}</span>
+                    <p className="font-mono text-[11px] text-cyan-200/70">
+                      Armamento: <span className="text-cyan-100">{boss.armamentNote}</span>
                     </p>
                   </div>
                 );
@@ -449,7 +449,7 @@ export function CodexModal({ profile, onClose }: CodexModalProps) {
                 return (
                   <div
                     key={biome}
-                    className="rounded-lg border border-slate-700/80 bg-slate-900/70 p-3.5"
+                    className="rounded-lg border border-cyan-400/40 bg-[#062834]/78 p-3.5"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div>
@@ -458,21 +458,21 @@ export function CodexModal({ profile, onClose }: CodexModalProps) {
                         </h3>
                         <p className="font-mono text-[11px] text-amber-300">{hz.label}</p>
                       </div>
-                      <span className="rounded border border-slate-600 bg-slate-800 px-2 py-0.5 font-mono text-[10px] font-bold text-slate-200">
+                      <span className="rounded border border-cyan-400/55 bg-[#072e3b] px-2 py-0.5 font-mono text-[10px] font-bold text-cyan-100">
                         Ciclo {hz.cycleSec.toFixed(1)}s
                       </span>
                     </div>
                     <div className="mt-3 grid grid-cols-3 gap-2 font-mono text-[11px]">
-                      <div className="rounded border border-slate-800 bg-slate-950/70 px-2 py-1.5 text-center">
-                        <div className="text-[9px] text-slate-400">DAÑO</div>
+                      <div className="rounded border border-cyan-400/30 bg-[#041d26]/82 px-2 py-1.5 text-center">
+                        <div className="text-[9px] text-cyan-200/70">DAÑO</div>
                         <div className="font-bold text-rose-300">{hz.damage}</div>
                       </div>
-                      <div className="rounded border border-slate-800 bg-slate-950/70 px-2 py-1.5 text-center">
-                        <div className="text-[9px] text-slate-400">AVISO</div>
+                      <div className="rounded border border-cyan-400/30 bg-[#041d26]/82 px-2 py-1.5 text-center">
+                        <div className="text-[9px] text-cyan-200/70">AVISO</div>
                         <div className="font-bold text-amber-300">{hz.telegraphSec.toFixed(1)}s</div>
                       </div>
-                      <div className="rounded border border-slate-800 bg-slate-950/70 px-2 py-1.5 text-center">
-                        <div className="text-[9px] text-slate-400">ESQUIVA</div>
+                      <div className="rounded border border-cyan-400/30 bg-[#041d26]/82 px-2 py-1.5 text-center">
+                        <div className="text-[9px] text-cyan-200/70">ESQUIVA</div>
                         <div className="font-bold text-sky-300">Salto Z</div>
                       </div>
                     </div>
@@ -495,7 +495,7 @@ export function CodexModal({ profile, onClose }: CodexModalProps) {
                       className={`rounded-lg border p-3.5 ${
                         isEquipped
                           ? 'border-amber-400/80 bg-amber-500/10'
-                          : 'border-slate-700/80 bg-slate-900/70'
+                          : 'border-cyan-400/40 bg-[#062834]/78'
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2">
@@ -517,7 +517,7 @@ export function CodexModal({ profile, onClose }: CodexModalProps) {
                           {isEquipped ? 'EQUIPADA' : syn?.bonusLabel}
                         </span>
                       </div>
-                      <p className="mt-2 font-mono text-xs leading-relaxed text-slate-300">
+                      <p className="mt-2 font-mono text-xs leading-relaxed text-cyan-100/85">
                         {pair.desc}
                       </p>
                       {isEquipped && syn && (
@@ -530,7 +530,7 @@ export function CodexModal({ profile, onClose }: CodexModalProps) {
                 })}
               </div>
 
-              <div className="rounded-lg border border-slate-700/80 bg-slate-900/60 p-3.5">
+              <div className="rounded-lg border border-cyan-400/40 bg-[#062834]/72 p-3.5">
                 <div className="mb-2.5 flex items-center gap-2 font-mono text-xs font-black uppercase tracking-wider text-orange-300">
                   <Zap className="h-3.5 w-3.5" />
                   Recompensas por Racha en Vivo
@@ -544,7 +544,7 @@ export function CodexModal({ profile, onClose }: CodexModalProps) {
                       <div className="text-xs font-black">
                         {item.streak} · {item.title}
                       </div>
-                      <div className="mt-0.5 text-[11px] text-slate-100">{item.reward}</div>
+                      <div className="mt-0.5 text-[11px] text-cyan-50">{item.reward}</div>
                     </div>
                   ))}
                 </div>
@@ -567,16 +567,16 @@ export function CodexModal({ profile, onClose }: CodexModalProps) {
                         className={`rounded-lg border p-3.5 ${
                           equipped
                             ? 'border-rose-400/80 bg-rose-500/10'
-                            : 'border-slate-700/80 bg-slate-900/70'
+                            : 'border-cyan-400/40 bg-[#062834]/78'
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2">
                           <h4 className="font-mono text-sm font-black text-white">{wpn.name}</h4>
-                          <span className="rounded border border-slate-600 bg-slate-800 px-2 py-0.5 font-mono text-[10px] font-bold text-slate-200 whitespace-nowrap shrink-0">
+                          <span className="rounded border border-cyan-400/55 bg-[#072e3b] px-2 py-0.5 font-mono text-[10px] font-bold text-cyan-100 whitespace-nowrap shrink-0">
                             {equipped ? 'EQUIPADA' : `${wpn.maxAmmo} cargas`}
                           </span>
                         </div>
-                        <p className="mt-2 font-mono text-xs leading-relaxed text-slate-300">
+                        <p className="mt-2 font-mono text-xs leading-relaxed text-cyan-100/85">
                           {wpn.desc}
                         </p>
                       </div>
@@ -604,17 +604,17 @@ export function CodexModal({ profile, onClose }: CodexModalProps) {
                     return (
                       <div
                         key={perk.id}
-                        className="rounded-lg border border-slate-700/80 bg-slate-900/70 p-3"
+                        className="rounded-lg border border-cyan-400/40 bg-[#062834]/78 p-3"
                       >
                         <div className="flex items-start justify-between gap-2">
                           <h4 className="font-mono text-xs font-black text-white">{perk.name}</h4>
                           <span
-                            className={`rounded border bg-slate-950/70 px-1.5 py-0.5 font-mono text-[9px] font-bold whitespace-nowrap shrink-0 ${accent}`}
+                            className={`rounded border bg-[#041d26]/82 px-1.5 py-0.5 font-mono text-[9px] font-bold whitespace-nowrap shrink-0 ${accent}`}
                           >
                             {perk.shortLabel}
                           </span>
                         </div>
-                        <p className="mt-1.5 font-mono text-[11px] leading-relaxed text-slate-300">
+                        <p className="mt-1.5 font-mono text-[11px] leading-relaxed text-cyan-100/85">
                           {perk.desc}
                         </p>
                       </div>
@@ -638,7 +638,7 @@ export function CodexModal({ profile, onClose }: CodexModalProps) {
                       className={`rounded-lg border p-3.5 ${
                         isEquipped
                           ? 'border-amber-400/80 bg-amber-500/10'
-                          : 'border-slate-700/80 bg-slate-900/70'
+                          : 'border-cyan-400/40 bg-[#062834]/78'
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2">
@@ -660,7 +660,7 @@ export function CodexModal({ profile, onClose }: CodexModalProps) {
                           {isEquipped ? 'EQUIPADA' : syn?.bonusLabel}
                         </span>
                       </div>
-                      <p className="mt-2 font-mono text-xs leading-relaxed text-slate-300">
+                      <p className="mt-2 font-mono text-xs leading-relaxed text-cyan-100/85">
                         {pair.desc}
                       </p>
                       {isEquipped && syn && (
@@ -673,7 +673,7 @@ export function CodexModal({ profile, onClose }: CodexModalProps) {
                 })}
               </div>
 
-              <div className="rounded-lg border border-slate-700/80 bg-slate-900/60 p-3.5">
+              <div className="rounded-lg border border-cyan-400/40 bg-[#062834]/72 p-3.5">
                 <div className="mb-2.5 flex items-center gap-2 font-mono text-xs font-black uppercase tracking-wider text-orange-300">
                   <Zap className="h-3.5 w-3.5" />
                   Recompensas por Racha en Vivo
@@ -687,7 +687,7 @@ export function CodexModal({ profile, onClose }: CodexModalProps) {
                       <div className="text-xs font-black">
                         {item.streak} · {item.title}
                       </div>
-                      <div className="mt-0.5 text-[11px] text-slate-100">{item.reward}</div>
+                      <div className="mt-0.5 text-[11px] text-cyan-50">{item.reward}</div>
                     </div>
                   ))}
                 </div>
@@ -710,16 +710,16 @@ export function CodexModal({ profile, onClose }: CodexModalProps) {
                         className={`rounded-lg border p-3.5 ${
                           equipped
                             ? 'border-rose-400/80 bg-rose-500/10'
-                            : 'border-slate-700/80 bg-slate-900/70'
+                            : 'border-cyan-400/40 bg-[#062834]/78'
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2">
                           <h4 className="font-mono text-sm font-black text-white">{wpn.name}</h4>
-                          <span className="rounded border border-slate-600 bg-slate-800 px-2 py-0.5 font-mono text-[10px] font-bold text-slate-200 whitespace-nowrap shrink-0">
+                          <span className="rounded border border-cyan-400/55 bg-[#072e3b] px-2 py-0.5 font-mono text-[10px] font-bold text-cyan-100 whitespace-nowrap shrink-0">
                             {equipped ? 'EQUIPADA' : `${wpn.maxAmmo} cargas`}
                           </span>
                         </div>
-                        <p className="mt-2 font-mono text-xs leading-relaxed text-slate-300">
+                        <p className="mt-2 font-mono text-xs leading-relaxed text-cyan-100/85">
                           {wpn.desc}
                         </p>
                       </div>
@@ -747,17 +747,17 @@ export function CodexModal({ profile, onClose }: CodexModalProps) {
                     return (
                       <div
                         key={perk.id}
-                        className="rounded-lg border border-slate-700/80 bg-slate-900/70 p-3"
+                        className="rounded-lg border border-cyan-400/40 bg-[#062834]/78 p-3"
                       >
                         <div className="flex items-start justify-between gap-2">
                           <h4 className="font-mono text-xs font-black text-white">{perk.name}</h4>
                           <span
-                            className={`rounded border bg-slate-950/70 px-1.5 py-0.5 font-mono text-[9px] font-bold whitespace-nowrap shrink-0 ${accent}`}
+                            className={`rounded border bg-[#041d26]/82 px-1.5 py-0.5 font-mono text-[9px] font-bold whitespace-nowrap shrink-0 ${accent}`}
                           >
                             {perk.shortLabel}
                           </span>
                         </div>
-                        <p className="mt-1.5 font-mono text-[11px] leading-relaxed text-slate-300">
+                        <p className="mt-1.5 font-mono text-[11px] leading-relaxed text-cyan-100/85">
                           {perk.desc}
                         </p>
                       </div>
@@ -773,7 +773,7 @@ export function CodexModal({ profile, onClose }: CodexModalProps) {
               {TACTICS_CODEX.map((item) => (
                 <div
                   key={item.id}
-                  className="rounded-lg border border-slate-700/80 bg-slate-900/70 p-3.5"
+                  className="rounded-lg border border-cyan-400/40 bg-[#062834]/78 p-3.5"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <h3 className="font-mono text-sm font-black text-white">{item.title}</h3>
@@ -783,7 +783,7 @@ export function CodexModal({ profile, onClose }: CodexModalProps) {
                       {item.category}
                     </span>
                   </div>
-                  <p className="mt-2 font-mono text-xs leading-relaxed text-slate-300">
+                  <p className="mt-2 font-mono text-xs leading-relaxed text-cyan-100/85">
                     {item.desc}
                   </p>
                   <div className="mt-2.5 rounded border border-sky-500/25 bg-sky-500/10 px-2.5 py-1.5 font-mono text-[11px] text-sky-200">

@@ -25,7 +25,7 @@ export type BiomeId =
   | 'glacier'
   | 'volcano';
 
-export type WeatherType = 'clear' | 'rain' | 'snow' | 'fog' | 'heavy_fog' | 'sandstorm';
+export type WeatherType = 'clear' | 'rain' | 'acid_rain' | 'snow' | 'fog' | 'heavy_fog' | 'sandstorm' | 'ash';
 
 export type ChassisType = 'scout' | 'heavy' | 'assault' | 'engineer';
 
@@ -45,6 +45,8 @@ export type EnemyTier =
 
 export type FieldUpgradeKind = 'repair' | 'shield' | 'overcharge' | 'airstrike';
 
+export type TopTurretId = 'none' | 'autocannon' | 'rocket_single' | 'rocket_double';
+
 export type PassiveModuleId =
   | 'none'
   | 'recycler'
@@ -61,14 +63,23 @@ export interface LoginStreakState {
   claimedDateKey: string;
 }
 
-export type MutatorId = 'explosive_ammo' | 'low_gravity' | 'zero_armor' | 'turbo_frenzy';
+export type MutatorId =
+  | 'explosive_ammo'
+  | 'low_gravity'
+  | 'zero_armor'
+  | 'turbo_frenzy'
+  | 'dynamic_storms'
+  | 'vampiric_combat'
+  | 'ricochet_mayhem'
+  | 'elite_swarm';
 
 export type SectorObjectiveKind =
   | 'exterminate'
   | 'capture_zone'
   | 'destroy_cores'
   | 'escort_convoy'
-  | 'conquest_bases';
+  | 'conquest_bases'
+  | 'fob_siege';
 
 export type BiomeHazardKind =
   | 'magma_vent'
@@ -154,22 +165,38 @@ export interface CrosshairConfig {
   color: string;
 }
 
-export type SecondaryWeaponKind = 'missile' | 'emp' | 'mines' | 'napalm';
+export type SecondaryWeaponKind = 'missile' | 'emp' | 'mines' | 'napalm' | 'rail_salvo' | 'cryo_nova';
+
+export type SquadRole = 'vanguard' | 'flanker' | 'suppressor' | 'support';
 
 export type WingmanOrder = 'follow' | 'attack' | 'defend';
 
 export type ArenaEventKind =
   | 'none'
   | 'meteor_shower'
+  | 'fire_storm'
   | 'blackout'
   | 'overcharge_storm'
   | 'electric_fog'
   | 'artillery_barrage'
-  | 'lightning_storm';
+  | 'lightning_storm'
+  | 'cataclysmic_ion_storm'
+  | 'solar_emp_flare';
 
 export type SurvivalShopItemId = 'repair' | 'shield' | 'ammo' | 'firepower' | 'wingman_heal';
 
 export type PhotoFilterId = 'none' | 'crt_16bit' | 'noir' | 'night_vision' | 'thermal' | 'sepia';
+
+export interface PhotoModeOptions {
+  zoom: number;
+  panX: number;
+  panY: number;
+  yaw?: number;
+  pitch?: number;
+  fov?: number;
+  filter: PhotoFilterId;
+  showGrid: boolean;
+}
 
 export type DoctrineBranch = 'armor' | 'firepower' | 'engineering';
 
@@ -201,9 +228,11 @@ export interface LoadoutPreset {
   name: string;
   chassis: ChassisType;
   turret: TurretType;
+  topTurret?: TopTurretId;
   passiveModule: PassiveModuleId;
   camo: CamoId;
   skin: SkinId;
+  decal?: DecalId;
 }
 
 export interface PlayerMatchReport {
@@ -270,7 +299,28 @@ export type CamoId =
   | 'crimson'
   | 'desert_gold'
   | 'obsidian_red'
-  | 'jungle_tiger';
+  | 'jungle_tiger'
+  | 'urban_splinter'
+  | 'urban_digital'
+  | 'desert_digital'
+  | 'forest_m81';
+
+export type CamoPattern =
+  | 'solid'
+  | 'urban_splinter'
+  | 'urban_digital'
+  | 'desert_dune'
+  | 'desert_digital'
+  | 'forest_tiger'
+  | 'forest_m81';
+
+export type DecalId =
+  | 'none'
+  | 'victory_star'
+  | 'skull_emblem'
+  | 'lightning_badge'
+  | 'iron_cross'
+  | 'bastion_crest';
 
 export type SkinId =
   | 'standard'
@@ -320,10 +370,12 @@ export interface PlayerConfig {
   callsign: string;
   chassis: ChassisType;
   turret: TurretType;
+  topTurret?: TopTurretId;
   camo: CamoId;
   skin: SkinId;
   trail?: ProjectileTrailId;
   passiveModule?: PassiveModuleId;
+  decal?: DecalId;
   presets?: (LoadoutPreset | null)[];
   controlScheme: ControlScheme;
   gamepadIndex: number; // 0..3
@@ -425,6 +477,9 @@ export interface HudSettings {
   touchLeftHanded?: boolean;
 }
 
+export type Quality3D = 'low' | 'medium' | 'high';
+export type CameraPreset3D = 'tactical' | 'dynamic' | 'close' | 'aerial';
+
 export interface UserProfile {
   syncCode: string | null;
   lastSyncedAt: string | null;
@@ -438,6 +493,10 @@ export interface UserProfile {
   players: PlayerConfig[];
   crtEnabled: boolean;
   postFxEnabled?: boolean;
+  graphics3DQuality?: Quality3D;
+  camera3DPreset?: CameraPreset3D;
+  laserSight3D?: boolean;
+  ambientAudioEnabled?: boolean;
   colorblindMode?: boolean;
   autoAimEnabled?: boolean;
   hapticsEnabled?: boolean;
@@ -453,6 +512,7 @@ export interface UserProfile {
   loginStreak?: LoginStreakState;
   crosshair?: CrosshairConfig;
   secondaryWeapon?: SecondaryWeaponKind;
+  unlockedTopTurrets?: TopTurretId[];
   soloWingmanEnabled?: boolean;
   mastery?: MasteryMap;
   prestigeLevel?: number;
@@ -527,7 +587,9 @@ export type KillFeedWeapon =
   | 'missile'
   | 'emp'
   | 'laser'
-  | 'napalm';
+  | 'napalm'
+  | 'rail_salvo'
+  | 'cryo_nova';
 
 export interface KillFeedEntry {
   id: number;
@@ -583,6 +645,35 @@ export interface RadarSnapshot {
   units: RadarBlip[];
 }
 
+export type BossSpecialKind = 'mine_barrage' | 'mortar_rain' | 'spiral_ring' | 'sweep_laser' | 'shock_slam' | 'rocket_barrage';
+export type BossWeakpointZone = 'rear' | 'left' | 'right';
+
+export interface DamageIndicator {
+  id: number;
+  angle: number; // world-space angle from player toward attacker (radians)
+  intensity: number; // 0.35..1
+  ttl: number;
+  maxTtl: number;
+  shield: boolean;
+}
+
+export interface HitmarkerSnapshot {
+  id: number;
+  kind: 'hit' | 'crit' | 'kill';
+  ttl: number;
+  maxTtl: number;
+}
+
+export interface RadioTransmission {
+  id: number;
+  speaker: string;
+  text: string;
+  tone: 'info' | 'warn' | 'alert' | 'success';
+  channel?: string;
+  ttl: number;
+  maxTtl: number;
+}
+
 export interface GameHudSnapshot {
   sector: number;
   biome: BiomeId;
@@ -600,6 +691,11 @@ export interface GameHudSnapshot {
   bossName: string | null;
   bossHp: number;
   bossMaxHp: number;
+  bossShield?: number;
+  bossMaxShield?: number;
+  bossPhase?: 1 | 2 | 3;
+  bossWeakpointExposed?: boolean;
+  bossTelegraphLabel?: string | null;
   versusRound: number;
   versusWins: number[];
   kothScores?: number[];
@@ -611,6 +707,10 @@ export interface GameHudSnapshot {
   airStrikeCraftId: AirStrikeCraftId;
   airStrikeCraftName: string;
   killFeed: KillFeedEntry[];
+  damageIndicators?: DamageIndicator[];
+  hitmarker?: HitmarkerSnapshot | null;
+  radioComms?: RadioTransmission | null;
+  isNightSector?: boolean;
   radar?: RadarSnapshot;
   players: {
     id: number;
@@ -652,6 +752,11 @@ export interface GameHudSnapshot {
     label: string;
     remainingSec: number;
   } | null;
+  cataclysmState?: {
+    label: string;
+    intensity: number;
+    remainingSec: number;
+  } | null;
   wingmanAlive?: boolean;
   wingmanOrder?: WingmanOrder;
   convoy?: {
@@ -668,6 +773,13 @@ export interface GameHudSnapshot {
     owner: 'enemy' | 'neutral' | 'allied';
     progress: number;
   }[];
+  fobSiege?: {
+    hp: number;
+    maxHp: number;
+    remainingSec: number;
+    wavesSpawned: number;
+    underAttack: boolean;
+  } | null;
   objective?: {
     kind: SectorObjectiveKind;
     label: string;

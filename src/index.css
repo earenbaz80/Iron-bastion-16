@@ -32,8 +32,11 @@
 
   body {
     font-family: var(--font-display);
-    background-color: #090c11;
-    color: #e2e8f0;
+    background-color: #051f28;
+    background-image:
+      radial-gradient(ellipse at 50% 0%, rgba(14, 116, 144, 0.22) 0%, transparent 58%),
+      linear-gradient(180deg, #06252f 0%, #041820 100%);
+    color: #e6fbff;
     overflow-x: hidden;
     overflow-y: auto;
     overscroll-behavior-y: contain;
@@ -57,10 +60,9 @@
 
 .arcade-title-shadow {
   text-shadow:
-    0 3px 0 #d97706,
-    0 6px 0 #78350f,
-    0 9px 0 #05070a,
-    0 0 28px rgba(245, 158, 11, 0.28);
+    0 2px 0 #0891b2,
+    0 5px 0 #042f2e,
+    0 0 24px rgba(34, 211, 238, 0.45);
 }
 
 .font-tactical {
@@ -74,26 +76,26 @@
 
 .nav-scroll-x {
   scrollbar-width: thin;
-  scrollbar-color: #334155 transparent;
+  scrollbar-color: rgba(34, 211, 238, 0.45) rgba(4, 29, 38, 0.5);
   -webkit-overflow-scrolling: touch;
 }
 
 .nav-scroll-x::-webkit-scrollbar {
   height: 4px;
+  width: 4px;
 }
 
 .nav-scroll-x::-webkit-scrollbar-track {
-  background: transparent;
+  background: rgba(4, 29, 38, 0.5);
 }
 
 .nav-scroll-x::-webkit-scrollbar-thumb {
-  background-color: #334155;
+  background-color: rgba(34, 211, 238, 0.45);
   border-radius: 9999px;
 }
 
 .pixel-canvas {
-  image-rendering: pixelated;
-  image-rendering: crisp-edges;
+  image-rendering: auto;
 }
 
 /* Optional CRT scanlines + phosphor vignette overlay */
@@ -101,110 +103,146 @@
   background:
     linear-gradient(
       rgba(18, 16, 16, 0) 50%,
-      rgba(0, 0, 0, 0.28) 50%
+      rgba(0, 0, 0, 0.24) 50%
     ),
     radial-gradient(
       circle at center,
-      transparent 62%,
-      rgba(0, 0, 0, 0.48) 100%
+      transparent 64%,
+      rgba(2, 18, 24, 0.48) 100%
     );
   background-size: 100% 4px, 100% 100%;
 }
 
-/* Crisp 16-bit stepped border bevel */
+/* Futuristic tactical cyan-teal HUD panels */
 .bevel-panel {
-  background-color: #11161f;
-  border: 2px solid #263142;
+  background: linear-gradient(180deg, rgba(6, 40, 52, 0.94) 0%, rgba(4, 24, 32, 0.97) 100%);
+  border: 1.5px solid rgba(34, 211, 238, 0.45);
   box-shadow:
-    inset 0 2px 0 rgba(255, 255, 255, 0.05),
-    0 4px 0 #05070a;
+    inset 0 1px 0 rgba(165, 243, 252, 0.16),
+    0 6px 24px rgba(0, 0, 0, 0.52),
+    0 0 18px rgba(6, 182, 212, 0.12);
 }
 
 .bevel-btn {
-  border: 2px solid #334155;
+  border: 1.5px solid rgba(34, 211, 238, 0.42);
+  background-color: rgba(5, 33, 43, 0.9);
   box-shadow:
-    inset 0 2px 0 rgba(255, 255, 255, 0.12),
-    0 3px 0 #05070a;
-  transition: transform 80ms ease, background-color 120ms ease, border-color 120ms ease;
+    inset 0 1px 0 rgba(165, 243, 252, 0.18),
+    0 3px 10px rgba(0, 0, 0, 0.45);
+  transition: transform 90ms ease, background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.bevel-btn:hover:not(:disabled) {
+  border-color: rgba(103, 232, 249, 0.85);
+  box-shadow:
+    inset 0 1px 0 rgba(207, 250, 254, 0.25),
+    0 0 14px rgba(34, 211, 238, 0.22);
 }
 
 .bevel-btn:active:not(:disabled) {
-  transform: translateY(2px);
-  box-shadow: 0 1px 0 #05070a;
+  transform: translateY(1px);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
 }
 
-/* 16-bit Riveted Bastion Armor Theme (derived from IRON BASTION 16 emblem) */
+/* Primary Holographic Cyan-Teal Tactical Panel */
 .bastion-panel {
   position: relative;
   background:
-    radial-gradient(circle at 8px 8px, #475569 1.5px, transparent 2px),
-    radial-gradient(circle at calc(100% - 8px) 8px, #475569 1.5px, transparent 2px),
-    radial-gradient(circle at 8px calc(100% - 8px), #475569 1.5px, transparent 2px),
-    radial-gradient(circle at calc(100% - 8px) calc(100% - 8px), #475569 1.5px, transparent 2px),
-    linear-gradient(180deg, #131b28 0%, #0b1019 100%);
-  border: 2px solid #2e3c52;
+    linear-gradient(rgba(34, 211, 238, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(34, 211, 238, 0.035) 1px, transparent 1px),
+    linear-gradient(180deg, rgba(6, 40, 52, 0.96) 0%, rgba(4, 23, 31, 0.98) 100%);
+  background-size: 24px 24px, 24px 24px, 100% 100%;
+  border: 1.5px solid rgba(34, 211, 238, 0.54);
   box-shadow:
-    inset 0 2px 0 rgba(226, 232, 240, 0.1),
-    inset 0 -2px 0 rgba(4, 6, 10, 0.7),
-    0 6px 0 #04060a;
+    inset 0 1px 0 rgba(165, 243, 252, 0.22),
+    inset 0 -1px 0 rgba(6, 182, 212, 0.14),
+    0 0 28px rgba(6, 182, 212, 0.16),
+    0 10px 34px rgba(0, 0, 0, 0.62);
+  max-height: 92vh;
+  max-height: 92dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.bastion-modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
 }
 
 .bastion-subpanel {
-  background-color: #080c14;
-  border: 1px solid #243145;
+  background-color: rgba(4, 27, 35, 0.9);
+  border: 1px solid rgba(34, 211, 238, 0.3);
   box-shadow:
-    inset 0 2px 6px rgba(0, 0, 0, 0.55),
-    inset 0 1px 0 rgba(148, 163, 184, 0.05);
+    inset 0 1px 8px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 rgba(103, 232, 249, 0.08);
 }
 
 .bastion-nameplate {
-  background: linear-gradient(180deg, rgba(127, 29, 29, 0.44) 0%, rgba(28, 25, 23, 0.72) 100%);
-  border-bottom: 2px solid #4a231c;
-  box-shadow: inset 0 1px 0 rgba(251, 191, 36, 0.18);
+  position: relative;
+  background: linear-gradient(180deg, rgba(8, 56, 70, 0.94) 0%, rgba(4, 29, 38, 0.98) 100%);
+  border-bottom: 1.5px solid rgba(34, 211, 238, 0.55);
+  box-shadow:
+    inset 4px 0 0 #f97316,
+    inset 0 1px 0 rgba(165, 243, 252, 0.2),
+    0 4px 16px rgba(0, 0, 0, 0.35);
 }
 
 .bastion-dual-bar {
   background: linear-gradient(
     90deg,
     transparent 0%,
-    #991b1b 10%,
-    #f59e0b 36%,
-    #fef08a 50%,
-    #38bdf8 64%,
-    #0284c7 90%,
+    #f97316 14%,
+    #fbbf24 26%,
+    #22d3ee 44%,
+    #a5f3fc 50%,
+    #22d3ee 56%,
+    #10b981 74%,
+    #f97316 86%,
     transparent 100%
   );
 }
 
 .bastion-btn {
-  border: 2px solid #334259;
+  border: 1.5px solid rgba(34, 211, 238, 0.38);
+  background-color: rgba(5, 33, 43, 0.88);
+  color: #e6fbff;
   box-shadow:
-    inset 0 2px 0 rgba(226, 232, 240, 0.12),
-    0 3px 0 #04060a;
+    inset 0 1px 0 rgba(165, 243, 252, 0.14),
+    0 3px 10px rgba(0, 0, 0, 0.42);
   transition:
     transform 100ms cubic-bezier(0.16, 1, 0.3, 1),
     background-color 150ms ease,
     border-color 150ms ease,
+    box-shadow 150ms ease,
     color 150ms ease;
 }
 
 .bastion-btn:hover:not(:disabled) {
-  border-color: #64748b;
+  border-color: rgba(103, 232, 249, 0.85);
+  background-color: rgba(9, 54, 69, 0.94);
+  box-shadow:
+    inset 0 1px 0 rgba(207, 250, 254, 0.22),
+    0 0 14px rgba(34, 211, 238, 0.22);
 }
 
 .bastion-btn:active:not(:disabled) {
-  transform: translateY(2px);
-  box-shadow: 0 1px 0 #04060a;
+  transform: translateY(1px);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
 }
 
+/* Signature Emerald-Green Hangar Primary CTA */
 .bastion-cta-gold {
-  background: linear-gradient(180deg, #fde047 0%, #f59e0b 52%, #b45309 100%);
-  border: 2px solid #fef08a;
-  color: #090d14;
+  background: linear-gradient(180deg, #34d399 0%, #10b981 55%, #059669 100%);
+  border: 1.5px solid #a7f3d0;
+  color: #022c22;
   box-shadow:
-    inset 0 2px 0 rgba(255, 255, 255, 0.48),
-    0 4px 0 #451a03,
-    0 0 22px rgba(245, 158, 11, 0.24);
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    0 3px 0 #064e3b,
+    0 0 22px rgba(16, 185, 129, 0.38);
   transition:
     transform 120ms cubic-bezier(0.16, 1, 0.3, 1),
     filter 150ms ease,
@@ -214,26 +252,43 @@
 .bastion-cta-gold:hover:not(:disabled) {
   filter: brightness(1.08);
   box-shadow:
-    inset 0 2px 0 rgba(255, 255, 255, 0.56),
-    0 4px 0 #451a03,
-    0 0 28px rgba(251, 191, 36, 0.38);
+    inset 0 1px 0 rgba(255, 255, 255, 0.65),
+    0 3px 0 #064e3b,
+    0 0 28px rgba(52, 211, 153, 0.52);
 }
 
 .bastion-cta-gold:active:not(:disabled) {
   transform: translateY(2px);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.35),
-    0 2px 0 #451a03;
+    inset 0 1px 0 rgba(255, 255, 255, 0.4),
+    0 1px 0 #064e3b;
 }
 
 .bastion-scanlines {
   background-image: repeating-linear-gradient(
     to bottom,
-    rgba(255, 255, 255, 0.03) 0px,
-    rgba(255, 255, 255, 0.03) 1px,
+    rgba(34, 211, 238, 0.04) 0px,
+    rgba(34, 211, 238, 0.04) 1px,
     transparent 1px,
     transparent 4px
   );
+}
+
+/* Reusable tactical corner-cut utility matching the reference hangar UI */
+.tactical-crest {
+  clip-path: polygon(0 0, 100% 0, 95% 100%, 5% 100%);
+}
+
+.tactical-grid-bg {
+  background-image:
+    linear-gradient(rgba(34, 211, 238, 0.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(34, 211, 238, 0.06) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+.tactical-stat-fill {
+  background: linear-gradient(90deg, #06b6d4 0%, #34d399 100%);
+  box-shadow: 0 0 10px rgba(34, 211, 238, 0.45);
 }
 
 @keyframes toast-slide-in {
@@ -331,8 +386,8 @@
 
 .achievement-card-locked:hover {
   transform: scale(1.012);
-  border-color: #334155;
-  opacity: 0.92;
+  border-color: rgba(34, 211, 238, 0.45);
+  opacity: 0.94;
 }
 
 @keyframes crt-flicker {

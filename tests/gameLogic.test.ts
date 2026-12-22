@@ -53,6 +53,7 @@ import {
   rotateAvoidAbyssVector,
 } from '../src/engine/gameLogic';
 import { WeatherAndParticleSystem } from '../src/engine/weatherAndParticles';
+import { soundEngine } from '../src/audio/soundEngine';
 
 describe('Engine math, AI & scoring logic', () => {
   it('normalizes angles within [-PI, PI] and interpolates shortest arc', () => {
@@ -100,15 +101,15 @@ describe('Engine math, AI & scoring logic', () => {
     expect(calculateStreakMultiplier(12, 'time_attack')).toBe(10);
 
     expect(calculateKillPoints('grunt', 3, '1p_campaign')).toEqual({
-      points: 360,
+      points: 414,
       multiplier: 3,
     });
     expect(calculateKillPoints('heavy', 10, 'time_attack')).toEqual({
-      points: 2500,
+      points: 2875,
       multiplier: 10,
     });
     expect(calculateKillPoints('boss', 5, '1p_campaign')).toEqual({
-      points: 6000,
+      points: 6900,
       multiplier: 5,
     });
   });
@@ -186,14 +187,14 @@ describe('Engine math, AI & scoring logic', () => {
 
     // Elite deploys specialized tiers right from sector 1
     expect(pickEnemyTierForRoll('elite', 1, 0.1)).toBe('sniper');
-    expect(pickEnemyTierForRoll('elite', 1, 0.6)).toBe('heavy');
+    expect(pickEnemyTierForRoll('elite', 1, 0.55)).toBe('heavy');
 
     // Score rewards scale appropriately by difficulty
     const vetPts = calculateKillPoints('heavy', 2, '1p_campaign', 'veteran');
     const elitePts = calculateKillPoints('heavy', 2, '1p_campaign', 'elite');
     const cadetPts = calculateKillPoints('heavy', 2, '1p_campaign', 'cadet');
-    expect(vetPts.points).toBe(500);
-    expect(elitePts.points).toBe(675);
+    expect(vetPts.points).toBe(575);
+    expect(elitePts.points).toBe(775);
     expect(cadetPts.points).toBe(425);
   });
 
@@ -407,15 +408,15 @@ describe('Engine math, AI & scoring logic', () => {
 
   it('rolls, scores, and maps mortar, kamikaze, and turret_bunker units onto radar', () => {
     // Roll tiers across Veteran wave 3 and Elite wave 2
-    expect(pickEnemyTierForRoll('veteran', 3, 0.7)).toBe('kamikaze');
-    expect(pickEnemyTierForRoll('veteran', 3, 0.82)).toBe('mortar');
-    expect(pickEnemyTierForRoll('veteran', 3, 0.92)).toBe('turret_bunker');
+    expect(pickEnemyTierForRoll('veteran', 3, 0.58)).toBe('kamikaze');
+    expect(pickEnemyTierForRoll('veteran', 3, 0.68)).toBe('mortar');
+    expect(pickEnemyTierForRoll('veteran', 3, 0.93)).toBe('turret_bunker');
     expect(pickEnemyTierForRoll('elite', 2, 0.94)).toBe('turret_bunker');
 
     // Kill points for new tiers
-    expect(calculateKillPoints('kamikaze', 2, '1p_campaign', 'veteran').points).toBe(320);
-    expect(calculateKillPoints('mortar', 2, '1p_campaign', 'veteran').points).toBe(420);
-    expect(calculateKillPoints('turret_bunker', 2, '1p_campaign', 'veteran').points).toBe(500);
+    expect(calculateKillPoints('kamikaze', 2, '1p_campaign', 'veteran').points).toBe(368);
+    expect(calculateKillPoints('mortar', 2, '1p_campaign', 'veteran').points).toBe(483);
+    expect(calculateKillPoints('turret_bunker', 2, '1p_campaign', 'veteran').points).toBe(575);
 
     // Radar classifies mortar and turret_bunker as 'turret'
     const radar = buildRadarSnapshot({
@@ -842,6 +843,21 @@ describe('Engine math, AI & scoring logic', () => {
     // Confirm cloud shadows drift cleanly without NaN during simulation
     fx.update(0.1, () => true);
     expect(fx.movementParticles.length).toBeGreaterThan(0);
+  });
+
+  it('supports fire_storm arena event and safe tactical voice radio callouts without browser speechSynthesis', () => {
+    expect(getArenaEventLabel('fire_storm')).toBe('Tormenta de Fuego');
+    expect(pickArenaEvent(1, () => 0.01)).toBe('fire_storm');
+    expect(() => {
+      soundEngine.speakTacticalCallout('Alerta de prueba', 'high');
+      soundEngine.stopTacticalVoice();
+    }).not.toThrow();
+  });
+
+  it('rotates fob_siege into campaign and coop objectives cleanly', () => {
+    expect(pickSectorObjective('1p_campaign', 7, false)).toBe('fob_siege');
+    expect(pickSectorObjective('2p_coop', 13, false)).toBe('fob_siege');
+    expect(pickSectorObjective('1p_campaign', 9, true)).toBe('exterminate');
   });
 });
 

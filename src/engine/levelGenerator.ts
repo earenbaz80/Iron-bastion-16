@@ -215,30 +215,26 @@ export function pickBiomeWeather(
       if (r < 0.74) return 'snow';
       return 'heavy_fog';
     case 'foundry':
-      if (r < 0.24) return 'clear';
-      if (r < 0.62) return 'heavy_fog';
-      if (sector >= 4 && r < 0.84) return 'sandstorm';
-      return 'fog';
+      if (r < 0.16) return 'clear';
+      if (r < 0.56) return 'acid_rain';
+      if (r < 0.8) return 'ash';
+      return 'heavy_fog';
     case 'volcano':
-      if (r < 0.22) return 'clear';
-      if (r < 0.56) return 'heavy_fog';
-      if (r < 0.84) return 'sandstorm';
-      return 'fog';
-    case 'volcano':
-      if (r < 0.22) return 'clear';
-      if (r < 0.56) return 'heavy_fog';
-      if (r < 0.84) return 'sandstorm';
-      return 'fog';
+      if (r < 0.16) return 'clear';
+      if (r < 0.72) return 'ash';
+      if (r < 0.88) return 'heavy_fog';
+      return 'sandstorm';
     case 'citadel':
-      if (r < 0.2) return 'clear';
-      if (r < 0.62) return 'snow';
-      if (r < 0.86) return 'heavy_fog';
-      return 'rain';
+      if (r < 0.18) return 'clear';
+      if (r < 0.52) return 'snow';
+      if (r < 0.8) return 'acid_rain';
+      return 'heavy_fog';
     case 'asphalt':
     default:
-      if (r < 0.26) return 'clear';
-      if (r < 0.62) return 'rain';
-      if (r < 0.86) return 'heavy_fog';
+      if (r < 0.24) return 'clear';
+      if (r < 0.56) return 'rain';
+      if (sector >= 2 && r < 0.76) return 'acid_rain';
+      if (r < 0.88) return 'heavy_fog';
       return 'fog';
   }
 }

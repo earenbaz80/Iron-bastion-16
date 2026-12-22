@@ -70,18 +70,18 @@ export function LeaderboardModal({ mySquadId = null, onClose }: LeaderboardModal
   }, [boardKind, modeFilter, diffFilter, onlyToday]);
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/80 p-4 overflow-y-auto">
-      <div className="bevel-panel w-full max-w-5xl p-6 text-slate-100 my-auto">
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-4">
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#021218]/86 p-2 sm:p-4 overflow-hidden">
+      <div className="bastion-panel w-full max-w-5xl max-h-[92dvh] flex flex-col overflow-hidden text-cyan-50">
+        <div className="bastion-nameplate shrink-0 px-5 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <Trophy className="h-5 w-5 text-amber-400" />
-            <h2 className="font-pixel text-base text-white">Clasificación Global</h2>
+            <Trophy className="h-5 w-5 text-cyan-300" />
+            <h2 className="font-tactical font-bold uppercase tracking-[0.16em] text-base sm:text-lg text-white">Clasificación Global</h2>
           </div>
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={loadData}
-              className="bevel-btn bg-slate-900 hover:bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-300 flex items-center gap-1.5 whitespace-nowrap shrink-0"
+              className="bevel-btn bg-[#05232e] hover:bg-[#093645] px-3 py-1.5 text-xs font-semibold text-cyan-100/85 flex items-center gap-1.5 whitespace-nowrap shrink-0"
             >
               <RefreshCw className="h-3.5 w-3.5" />
               Actualizar
@@ -89,7 +89,7 @@ export function LeaderboardModal({ mySquadId = null, onClose }: LeaderboardModal
             <button
               type="button"
               onClick={onClose}
-              className="bevel-btn bg-slate-800 hover:bg-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-200 flex items-center gap-1.5 whitespace-nowrap shrink-0"
+              className="bevel-btn bg-[#072e3b] hover:bg-[#0b4355] px-3 py-1.5 text-xs font-semibold text-cyan-100 flex items-center gap-1.5 whitespace-nowrap shrink-0"
             >
               <X className="h-4 w-4" />
               Cerrar
@@ -97,15 +97,16 @@ export function LeaderboardModal({ mySquadId = null, onClose }: LeaderboardModal
           </div>
         </div>
 
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-6">
         {/* Pilots vs Accumulated Squads Tabs */}
-        <div className="mt-4 flex flex-wrap gap-1.5 bg-[#0A0E15] border border-slate-800 p-1">
+        <div className="flex flex-wrap gap-1.5 bg-[#0A0E15] border border-cyan-400/30 p-1">
           <button
             type="button"
             onClick={() => setBoardKind('pilots')}
             className={`px-3.5 py-2 text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
               boardKind === 'pilots'
                 ? 'bg-amber-500 text-slate-950'
-                : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
+                : 'text-cyan-100/85 hover:bg-[#093645]/80 hover:text-white'
             }`}
           >
             <Trophy className="h-3.5 w-3.5" />
@@ -117,7 +118,7 @@ export function LeaderboardModal({ mySquadId = null, onClose }: LeaderboardModal
             className={`px-3.5 py-2 text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
               boardKind === 'squads'
                 ? 'bg-amber-500 text-slate-950'
-                : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
+                : 'text-cyan-100/85 hover:bg-[#093645]/80 hover:text-white'
             }`}
           >
             <Users className="h-3.5 w-3.5" />
@@ -128,7 +129,7 @@ export function LeaderboardModal({ mySquadId = null, onClose }: LeaderboardModal
         {/* Interactive Filter Tabs (Pilots mode) */}
         {boardKind === 'pilots' && (
           <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap gap-1 bg-slate-950 p-1 border border-slate-800">
+            <div className="flex flex-wrap gap-1 bg-[#041d26] p-1 border border-cyan-400/30">
               {MODE_FILTERS.map((m) => (
                 <button
                   key={m.id}
@@ -142,7 +143,7 @@ export function LeaderboardModal({ mySquadId = null, onClose }: LeaderboardModal
                   className={`px-3 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
                     modeFilter === m.id
                       ? 'bg-amber-500 text-slate-950'
-                      : 'text-slate-400 hover:text-white'
+                      : 'text-cyan-200/70 hover:text-white'
                   }`}
                 >
                   {m.label}
@@ -157,7 +158,7 @@ export function LeaderboardModal({ mySquadId = null, onClose }: LeaderboardModal
                 className={`px-3 py-1.5 text-xs font-semibold border flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
                   onlyToday || modeFilter === 'daily_challenge'
                     ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200'
-                    : 'border-slate-800 bg-slate-950 text-slate-400 hover:text-white'
+                    : 'border-cyan-400/30 bg-[#041d26] text-cyan-200/70 hover:text-white'
                 }`}
                 title="Filtrar puntuaciones registradas hoy para la semilla diaria"
               >
@@ -165,7 +166,7 @@ export function LeaderboardModal({ mySquadId = null, onClose }: LeaderboardModal
                 Hoy ({todayKey})
               </button>
 
-              <div className="flex flex-wrap gap-1 bg-slate-950 p-1 border border-slate-800">
+              <div className="flex flex-wrap gap-1 bg-[#041d26] p-1 border border-cyan-400/30">
                 {DIFF_FILTERS.map((d) => (
                   <button
                     key={d.id}
@@ -174,7 +175,7 @@ export function LeaderboardModal({ mySquadId = null, onClose }: LeaderboardModal
                     className={`px-3 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
                       diffFilter === d.id
                         ? 'bg-sky-500 text-slate-950'
-                        : 'text-slate-400 hover:text-white'
+                        : 'text-cyan-200/70 hover:text-white'
                     }`}
                   >
                     {d.label}
@@ -186,22 +187,22 @@ export function LeaderboardModal({ mySquadId = null, onClose }: LeaderboardModal
         )}
 
         {/* Table */}
-        <div className="mt-4 border border-slate-800 bg-[#0D121A] overflow-x-auto max-h-[55vh]">
+        <div className="mt-4 border border-cyan-400/30 bg-[#05212b]/90 overflow-x-auto max-h-[55vh]">
           {loading ? (
-            <div className="py-12 text-center text-sm text-slate-400">
+            <div className="py-12 text-center text-sm text-cyan-200/70">
               Cargando clasificación global...
             </div>
           ) : error ? (
             <div className="py-12 text-center text-sm text-red-400">{error}</div>
           ) : boardKind === 'pilots' ? (
             entries.length === 0 ? (
-              <div className="py-12 text-center text-sm text-slate-400">
+              <div className="py-12 text-center text-sm text-cyan-200/70">
                 No hay registros todavía para estos filtros. Completa una incursión para inaugurar
                 la tabla.
               </div>
             ) : (
               <table className="w-full text-left text-xs">
-                <thead className="border-b border-slate-800 bg-slate-950 text-slate-400">
+                <thead className="border-b border-cyan-400/30 bg-[#041d26] text-cyan-200/70">
                   <tr>
                     <th className="py-2.5 px-3 font-semibold">#</th>
                     <th className="py-2.5 px-3 font-semibold">Piloto</th>
@@ -214,8 +215,8 @@ export function LeaderboardModal({ mySquadId = null, onClose }: LeaderboardModal
                 </thead>
                 <tbody className="divide-y divide-slate-800/70">
                   {entries.map((row, idx) => (
-                    <tr key={row.id} className="hover:bg-slate-800/40">
-                      <td className="py-2.5 px-3 font-tabular text-slate-400">{idx + 1}</td>
+                    <tr key={row.id} className="hover:bg-[#093645]/40">
+                      <td className="py-2.5 px-3 font-tabular text-cyan-200/70">{idx + 1}</td>
                       <td className="py-2.5 px-3 font-bold text-white">
                         {row.squadTag && (
                           <span className="mr-1.5 text-amber-300 font-tabular">
@@ -224,16 +225,16 @@ export function LeaderboardModal({ mySquadId = null, onClose }: LeaderboardModal
                         )}
                         {row.callsign}
                       </td>
-                      <td className="py-2.5 px-3 text-slate-300">
+                      <td className="py-2.5 px-3 text-cyan-100/85">
                         {MODE_LABELS[row.mode] ?? row.mode}
                       </td>
-                      <td className="py-2.5 px-3 text-slate-300">
+                      <td className="py-2.5 px-3 text-cyan-100/85">
                         {DIFFICULTY_META[row.difficulty]?.name ?? row.difficulty}
                       </td>
-                      <td className="py-2.5 px-3 text-right font-tabular text-slate-200">
+                      <td className="py-2.5 px-3 text-right font-tabular text-cyan-100">
                         {row.sector}
                       </td>
-                      <td className="py-2.5 px-3 text-right font-tabular text-slate-200">
+                      <td className="py-2.5 px-3 text-right font-tabular text-cyan-100">
                         {row.kills}
                       </td>
                       <td className="py-2.5 px-3 text-right font-tabular font-bold text-amber-400">
@@ -245,13 +246,13 @@ export function LeaderboardModal({ mySquadId = null, onClose }: LeaderboardModal
               </table>
             )
           ) : squads.length === 0 ? (
-            <div className="py-12 text-center text-sm text-slate-400">
+            <div className="py-12 text-center text-sm text-cyan-200/70">
               Aún no hay escuadrones compitiendo. Abre la pestaña Escuadrones en el menú para
               fundar uno o unirte con un código.
             </div>
           ) : (
             <table className="w-full text-left text-xs">
-              <thead className="border-b border-slate-800 bg-slate-950 text-slate-400">
+              <thead className="border-b border-cyan-400/30 bg-[#041d26] text-cyan-200/70">
                 <tr>
                   <th className="py-2.5 px-3 font-semibold">#</th>
                   <th className="py-2.5 px-3 font-semibold">Escuadrón</th>
@@ -268,9 +269,9 @@ export function LeaderboardModal({ mySquadId = null, onClose }: LeaderboardModal
                   return (
                     <tr
                       key={sq.id}
-                      className={isMine ? 'bg-amber-500/12' : 'hover:bg-slate-800/40'}
+                      className={isMine ? 'bg-amber-500/12' : 'hover:bg-[#093645]/40'}
                     >
-                      <td className="py-2.5 px-3 font-tabular text-slate-400">
+                      <td className="py-2.5 px-3 font-tabular text-cyan-200/70">
                         {sq.rank ?? idx + 1}
                       </td>
                       <td className="py-2.5 px-3">
@@ -289,14 +290,14 @@ export function LeaderboardModal({ mySquadId = null, onClose }: LeaderboardModal
                           )}
                         </div>
                       </td>
-                      <td className="py-2.5 px-3 text-slate-300">{sq.leaderCallsign}</td>
-                      <td className="py-2.5 px-3 text-right font-tabular text-slate-200">
+                      <td className="py-2.5 px-3 text-cyan-100/85">{sq.leaderCallsign}</td>
+                      <td className="py-2.5 px-3 text-right font-tabular text-cyan-100">
                         {sq.memberCount}
                       </td>
-                      <td className="py-2.5 px-3 text-right font-tabular text-slate-300">
+                      <td className="py-2.5 px-3 text-right font-tabular text-cyan-100/85">
                         {sq.totalRuns}
                       </td>
-                      <td className="py-2.5 px-3 text-right font-tabular text-slate-200">
+                      <td className="py-2.5 px-3 text-right font-tabular text-cyan-100">
                         {sq.totalKills.toLocaleString('es-ES')}
                       </td>
                       <td className="py-2.5 px-3 text-right font-tabular font-bold text-amber-400">
@@ -308,6 +309,7 @@ export function LeaderboardModal({ mySquadId = null, onClose }: LeaderboardModal
               </tbody>
             </table>
           )}
+        </div>
         </div>
       </div>
     </div>

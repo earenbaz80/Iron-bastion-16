@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowUp, Crosshair, Flame, Move, Plane, Rocket, Zap } from 'lucide-react';
+import { ArrowUp, Crosshair, Flame, Move, Plane, Rocket, Snowflake, Zap } from 'lucide-react';
 import { TouchInputState } from '../engine/tankEngine';
 import { SecondaryWeaponKind } from '../types/game';
 import { hapticsEngine } from '../utils/haptics';
@@ -139,11 +139,30 @@ export function TouchControls({
     });
   }, [onInputChange]);
 
+  const resetAllSticks = useCallback(() => {
+    movePtrId.current = null;
+    aimPtrId.current = null;
+    latestMove.current = { dx: 0, dy: 0 };
+    latestAim.current = { angle: null, shoot: false };
+    setMoveStick({ dx: 0, dy: 0, active: false });
+    setAimStick({ dx: 0, dy: 0, active: false });
+    setJumpPressed(false);
+    onInputChange({ moveX: 0, moveY: 0, aimAngle: null, shoot: false });
+  }, [onInputChange]);
+
   useEffect(() => {
+    const onBlur = () => resetAllSticks();
+    const onVis = () => {
+      if (document.hidden) resetAllSticks();
+    };
+    window.addEventListener('blur', onBlur);
+    document.addEventListener('visibilitychange', onVis);
     return () => {
+      window.removeEventListener('blur', onBlur);
+      document.removeEventListener('visibilitychange', onVis);
       onInputChange({ moveX: 0, moveY: 0, aimAngle: null, shoot: false });
     };
-  }, [onInputChange]);
+  }, [onInputChange, resetAllSticks]);
 
   const computeOffset = (el: HTMLDivElement | null, clientX: number, clientY: number) => {
     if (!el) return { dx: 0, dy: 0 };
@@ -156,6 +175,10 @@ export function TouchControls({
     if (dist > STICK_RADIUS) {
       rx = (rx / dist) * STICK_RADIUS;
       ry = (ry / dist) * STICK_RADIUS;
+    }
+    const norm = dist / STICK_RADIUS;
+    if (norm < 0.12) {
+      return { dx: 0, dy: 0 };
     }
     return { dx: rx / STICK_RADIUS, dy: ry / STICK_RADIUS };
   };
@@ -201,7 +224,7 @@ export function TouchControls({
     const mag = Math.hypot(dx, dy);
     latestAim.current = {
       angle: mag > 0.18 ? Math.atan2(dy, dx) : latestAim.current.angle,
-      shoot: true,
+      shoot: mag > 0.18,
     };
     setAimStick({ dx, dy, active: true });
     emit();
@@ -214,7 +237,7 @@ export function TouchControls({
     const mag = Math.hypot(dx, dy);
     latestAim.current = {
       angle: mag > 0.18 ? Math.atan2(dy, dx) : latestAim.current.angle,
-      shoot: true,
+      shoot: mag > 0.18,
     };
     setAimStick({ dx, dy, active: true });
     emit();
@@ -242,8 +265,8 @@ export function TouchControls({
 
   const isOverlay = layout === 'overlay';
   const baseRingClass = isOverlay
-    ? 'h-28 w-28 rounded-full border-2 border-white/25 bg-slate-950/20 backdrop-blur-[1px]'
-    : 'h-28 w-28 rounded-full border-2 border-slate-700 bg-[#0D121B] shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)]';
+    ? 'h-28 w-28 rounded-full border-2 border-white/25 bg-[#041d26]/42'
+    : 'h-28 w-28 rounded-full border-2 border-cyan-400/40 bg-[#0D121B] shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)]';
 
   const knobSize = isOverlay ? 'h-12 w-12' : 'h-12 w-12';
   const maxOffsetPx = isOverlay ? 30 : 32;
@@ -256,13 +279,14 @@ export function TouchControls({
         onPointerMove={handleMoveMove}
         onPointerUp={handleMoveUp}
         onPointerCancel={handleMoveUp}
+        onLostPointerCapture={handleMoveUp}
         className={`relative flex items-center justify-center touch-none select-none transition-colors ${baseRingClass} ${
           moveStick.active ? (isOverlay ? 'border-amber-400/75 bg-amber-500/10' : 'border-amber-400/80') : ''
         }`}
       >
         <div
           className={`pointer-events-none absolute inset-3 rounded-full border ${
-            isOverlay ? 'border-white/15' : 'border-slate-700/60'
+            isOverlay ? 'border-white/15' : 'border-cyan-400/25'
           }`}
         />
         <div
@@ -272,8 +296,8 @@ export function TouchControls({
                 ? 'bg-amber-400/55 border-amber-200/80 text-white shadow-[0_0_12px_rgba(245,158,11,0.4)]'
                 : 'bg-amber-500 border-amber-200 text-slate-950 shadow-[0_0_12px_rgba(245,158,11,0.55)]'
               : isOverlay
-                ? 'bg-slate-900/35 border-white/35 text-white/75'
-                : 'bg-slate-800/90 border-slate-500 text-slate-300'
+                ? 'bg-[#05232e]/35 border-white/35 text-white/75'
+                : 'bg-[#072e3b]/92 border-slate-500 text-cyan-100/85'
           }`}
           style={{
             transform: `translate(${Math.round(moveStick.dx * maxOffsetPx)}px, ${Math.round(moveStick.dy * maxOffsetPx)}px)`,
@@ -283,7 +307,7 @@ export function TouchControls({
         </div>
       </div>
       {!isOverlay && (
-        <span className="font-pixel text-[8px] text-slate-400 tracking-wider">MOVER</span>
+        <span className="font-pixel text-[8px] text-cyan-200/70 tracking-wider">MOVER</span>
       )}
     </div>
   );
@@ -326,11 +350,11 @@ export function TouchControls({
       onPointerDown={handleChargeShotDown}
       disabled={!chargeShotReady}
       className={`relative overflow-hidden touch-none select-none flex flex-col items-center justify-center border-2 transition-all ${
-        isOverlay ? 'h-14 w-14 rounded-full backdrop-blur-[1px]' : 'bevel-btn h-12 w-20'
+        isOverlay ? 'h-14 w-14 rounded-full' : 'bevel-btn h-12 w-20'
       } ${
         chargeShotReady
           ? 'bg-cyan-500/40 border-cyan-300/90 text-cyan-100 shadow-[0_0_14px_rgba(34,211,238,0.48)] active:scale-90'
-          : 'bg-slate-950/45 border-white/20 text-slate-300/80'
+          : 'bg-[#041d26]/65 border-white/20 text-cyan-100/70'
       }`}
       aria-label="Disparo de Potencia"
     >
@@ -356,7 +380,18 @@ export function TouchControls({
         ? 'MINAS'
         : secondaryKind === 'napalm'
           ? 'NAPALM'
-          : 'MISIL';
+          : secondaryKind === 'rail_salvo'
+            ? 'SALVA'
+            : secondaryKind === 'cryo_nova'
+              ? 'CRIO'
+              : 'MISIL';
+
+  const SecondaryIcon =
+    secondaryKind === 'cryo_nova'
+      ? Snowflake
+      : secondaryKind === 'rail_salvo' || secondaryKind === 'emp'
+        ? Zap
+        : Rocket;
 
   const secondaryButtonEl = onSecondaryWeapon ? (
     <button
@@ -364,15 +399,25 @@ export function TouchControls({
       onPointerDown={handleSecondaryDown}
       disabled={secondaryAmmo <= 0}
       className={`touch-none select-none flex flex-col items-center justify-center border-2 transition-all ${
-        isOverlay ? 'h-14 w-14 rounded-full backdrop-blur-[1px]' : 'bevel-btn h-12 w-20'
+        isOverlay ? 'h-14 w-14 rounded-full' : 'bevel-btn h-12 w-20'
       } ${
         secondaryAmmo > 0
-          ? 'bg-rose-500/35 border-rose-300/85 text-rose-100 shadow-[0_0_12px_rgba(244,63,94,0.38)] active:scale-90'
-          : 'bg-slate-950/45 border-white/20 text-slate-300/75'
+          ? secondaryKind === 'cryo_nova' || secondaryKind === 'rail_salvo'
+            ? 'bg-sky-500/35 border-sky-300/85 text-sky-100 shadow-[0_0_12px_rgba(56,189,248,0.42)] active:scale-90'
+            : 'bg-rose-500/35 border-rose-300/85 text-rose-100 shadow-[0_0_12px_rgba(244,63,94,0.38)] active:scale-90'
+          : 'bg-[#041d26]/65 border-white/20 text-cyan-100/65'
       }`}
       aria-label={`Disparar ${secondaryShortLabel}`}
     >
-      <Rocket className={`h-4 w-4 ${secondaryAmmo > 0 ? 'text-rose-200' : 'opacity-65'}`} />
+      <SecondaryIcon
+        className={`h-4 w-4 ${
+          secondaryAmmo > 0
+            ? secondaryKind === 'cryo_nova' || secondaryKind === 'rail_salvo'
+              ? 'text-sky-200'
+              : 'text-rose-200'
+            : 'opacity-65'
+        }`}
+      />
       <span className="font-pixel text-[7px] mt-0.5 tabular-nums leading-none">
         {secondaryShortLabel} {secondaryAmmo}/{secondaryMaxAmmo}
       </span>
@@ -385,13 +430,13 @@ export function TouchControls({
       onPointerDown={handleAbilityDown}
       disabled={!abilityReady}
       className={`relative overflow-hidden touch-none select-none flex flex-col items-center justify-center border-2 transition-all ${
-        isOverlay ? 'h-14 w-14 rounded-full backdrop-blur-[1px]' : 'bevel-btn h-12 w-20'
+        isOverlay ? 'h-14 w-14 rounded-full' : 'bevel-btn h-12 w-20'
       } ${
         abilityActive
           ? 'bg-cyan-500/40 border-cyan-300/85 text-cyan-100 shadow-[0_0_12px_rgba(34,211,238,0.45)]'
           : abilityReady
             ? 'bg-emerald-500/35 border-emerald-300/85 text-emerald-100 shadow-[0_0_12px_rgba(16,185,129,0.35)] active:scale-90'
-            : 'bg-slate-950/45 border-white/20 text-slate-300/80'
+            : 'bg-[#041d26]/65 border-white/20 text-cyan-100/70'
       }`}
       aria-label="Activar Habilidad Táctica"
     >
@@ -420,13 +465,13 @@ export function TouchControls({
       onPointerDown={handleAirStrikeDown}
       disabled={!airStrikeReady}
       className={`relative overflow-hidden touch-none select-none flex flex-col items-center justify-center border-2 transition-all ${
-        isOverlay ? 'h-14 w-14 rounded-full backdrop-blur-[1px]' : 'bevel-btn h-12 w-20'
+        isOverlay ? 'h-14 w-14 rounded-full' : 'bevel-btn h-12 w-20'
       } ${
         airStrikeActive
           ? 'bg-sky-500/35 border-sky-300/75 text-sky-100'
           : airStrikeReady
             ? 'bg-amber-500/35 border-amber-300/85 text-amber-100 shadow-[0_0_12px_rgba(245,158,11,0.35)] active:scale-90'
-            : 'bg-slate-950/45 border-white/20 text-slate-300/80'
+            : 'bg-[#041d26]/65 border-white/20 text-cyan-100/70'
       }`}
       aria-label="Solicitar Ataque Aéreo"
     >
@@ -454,7 +499,7 @@ export function TouchControls({
       onPointerLeave={handleJumpUp}
       className={`touch-none select-none flex flex-col items-center justify-center border-2 transition-transform ${
         isOverlay
-          ? 'h-16 w-16 rounded-full bg-sky-500/25 border-sky-300/45 backdrop-blur-[1px] text-white/85'
+          ? 'h-16 w-16 rounded-full bg-sky-500/38 border-sky-300/55 text-white/90'
           : 'bevel-btn h-16 w-20 bg-sky-600/90 border-sky-300 text-white'
       } ${jumpPressed ? 'scale-90 brightness-125 bg-sky-500/55' : 'scale-100'}`}
       aria-label="Saltar Eje Z"
@@ -472,13 +517,14 @@ export function TouchControls({
         onPointerMove={handleAimMove}
         onPointerUp={handleAimUp}
         onPointerCancel={handleAimUp}
+        onLostPointerCapture={handleAimUp}
         className={`relative flex items-center justify-center touch-none select-none transition-colors ${baseRingClass} ${
           aimStick.active ? (isOverlay ? 'border-red-400/75 bg-red-500/10' : 'border-red-400/90') : ''
         }`}
       >
         <div
           className={`pointer-events-none absolute inset-3 rounded-full border ${
-            isOverlay ? 'border-white/15' : 'border-slate-700/60'
+            isOverlay ? 'border-white/15' : 'border-cyan-400/25'
           }`}
         />
         <div
@@ -488,8 +534,8 @@ export function TouchControls({
                 ? 'bg-red-500/55 border-amber-200/80 text-white shadow-[0_0_14px_rgba(239,68,68,0.45)]'
                 : 'bg-red-500 border-amber-200 text-white shadow-[0_0_14px_rgba(239,68,68,0.65)]'
               : isOverlay
-                ? 'bg-slate-900/35 border-red-400/45 text-red-200/80'
-                : 'bg-slate-800/90 border-red-500/60 text-red-300'
+                ? 'bg-[#05232e]/35 border-red-400/45 text-red-200/80'
+                : 'bg-[#072e3b]/92 border-red-500/60 text-red-300'
           }`}
           style={{
             transform: `translate(${Math.round(aimStick.dx * maxOffsetPx)}px, ${Math.round(aimStick.dy * maxOffsetPx)}px)`,
@@ -554,7 +600,7 @@ export function TouchControls({
 
   return (
     <div
-      className={`combat-touch-lock w-full max-w-[480px] border-t border-slate-800 bg-[#0A0E16] px-3 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] flex items-center justify-between gap-2 shrink-0 ${
+      className={`combat-touch-lock w-full max-w-[480px] border-t border-cyan-400/30 bg-[#0A0E16] px-3 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] flex items-center justify-between gap-2 shrink-0 ${
         leftHanded ? 'flex-row-reverse' : ''
       }`}
       style={{ opacity: safeOpacity }}

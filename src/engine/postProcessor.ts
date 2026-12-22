@@ -8,80 +8,110 @@ interface BiomeGrade {
   shadowColor: string;
   shadowAlpha: number;
   vignetteAlpha: number;
+  bloomStrength: number;
+  shaftColor: string;
+  shaftAlpha: number;
 }
 
 const BIOME_GRADES: Record<BiomeId, BiomeGrade> = {
   asphalt: {
     tintColor: '#38BDF8',
     tintMode: 'soft-light',
-    tintAlpha: 0.14,
+    tintAlpha: 0.16,
     shadowColor: '#0B1324',
-    shadowAlpha: 0.14,
-    vignetteAlpha: 0.36,
+    shadowAlpha: 0.16,
+    vignetteAlpha: 0.38,
+    bloomStrength: 0.42,
+    shaftColor: 'rgba(125, 211, 252, 0.08)',
+    shaftAlpha: 0.55,
   },
   desert: {
     tintColor: '#F59E0B',
     tintMode: 'soft-light',
-    tintAlpha: 0.18,
+    tintAlpha: 0.2,
     shadowColor: '#2B1608',
-    shadowAlpha: 0.14,
+    shadowAlpha: 0.15,
     vignetteAlpha: 0.34,
+    bloomStrength: 0.38,
+    shaftColor: 'rgba(253, 224, 71, 0.11)',
+    shaftAlpha: 0.8,
   },
   highway: {
     tintColor: '#FBBF24',
     tintMode: 'soft-light',
-    tintAlpha: 0.14,
+    tintAlpha: 0.16,
     shadowColor: '#26180B',
-    shadowAlpha: 0.12,
-    vignetteAlpha: 0.33,
+    shadowAlpha: 0.14,
+    vignetteAlpha: 0.34,
+    bloomStrength: 0.36,
+    shaftColor: 'rgba(254, 240, 138, 0.1)',
+    shaftAlpha: 0.72,
   },
   forest: {
     tintColor: '#4ADE80',
     tintMode: 'soft-light',
-    tintAlpha: 0.15,
+    tintAlpha: 0.17,
     shadowColor: '#071D0B',
-    shadowAlpha: 0.14,
-    vignetteAlpha: 0.34,
+    shadowAlpha: 0.15,
+    vignetteAlpha: 0.35,
+    bloomStrength: 0.34,
+    shaftColor: 'rgba(187, 247, 208, 0.09)',
+    shaftAlpha: 0.78,
   },
   foundry: {
     tintColor: '#F97316',
     tintMode: 'soft-light',
-    tintAlpha: 0.22,
+    tintAlpha: 0.24,
     shadowColor: '#1F0806',
-    shadowAlpha: 0.16,
-    vignetteAlpha: 0.42,
+    shadowAlpha: 0.18,
+    vignetteAlpha: 0.44,
+    bloomStrength: 0.56,
+    shaftColor: 'rgba(251, 146, 60, 0.12)',
+    shaftAlpha: 0.85,
   },
   citadel: {
     tintColor: '#6366F1',
     tintMode: 'soft-light',
-    tintAlpha: 0.2,
+    tintAlpha: 0.22,
     shadowColor: '#09091F',
-    shadowAlpha: 0.16,
-    vignetteAlpha: 0.4,
+    shadowAlpha: 0.18,
+    vignetteAlpha: 0.42,
+    bloomStrength: 0.58,
+    shaftColor: 'rgba(129, 140, 248, 0.12)',
+    shaftAlpha: 0.85,
   },
   coast: {
     tintColor: '#22D3EE',
     tintMode: 'soft-light',
-    tintAlpha: 0.15,
+    tintAlpha: 0.16,
     shadowColor: '#082F49',
-    shadowAlpha: 0.12,
+    shadowAlpha: 0.13,
     vignetteAlpha: 0.3,
+    bloomStrength: 0.35,
+    shaftColor: 'rgba(224, 242, 254, 0.11)',
+    shaftAlpha: 0.82,
   },
   glacier: {
     tintColor: '#BAE6FD',
     tintMode: 'soft-light',
-    tintAlpha: 0.16,
+    tintAlpha: 0.18,
     shadowColor: '#0C2D48',
-    shadowAlpha: 0.13,
-    vignetteAlpha: 0.32,
+    shadowAlpha: 0.14,
+    vignetteAlpha: 0.33,
+    bloomStrength: 0.44,
+    shaftColor: 'rgba(186, 230, 253, 0.11)',
+    shaftAlpha: 0.85,
   },
   volcano: {
     tintColor: '#FB923C',
     tintMode: 'soft-light',
-    tintAlpha: 0.24,
+    tintAlpha: 0.26,
     shadowColor: '#240604',
     shadowAlpha: 0.2,
-    vignetteAlpha: 0.44,
+    vignetteAlpha: 0.46,
+    bloomStrength: 0.64,
+    shaftColor: 'rgba(249, 115, 22, 0.14)',
+    shaftAlpha: 0.9,
   },
 };
 
@@ -95,6 +125,12 @@ export class PostProcessor {
   private chGreenCtx: CanvasRenderingContext2D;
   private chBlueCanvas: HTMLCanvasElement;
   private chBlueCtx: CanvasRenderingContext2D;
+
+  // Quarter-res HDR bloom buffers (silky smooth glow across all browsers)
+  private bloomCanvas: HTMLCanvasElement;
+  private bloomCtx: CanvasRenderingContext2D;
+  private bloomBlurCanvas: HTMLCanvasElement;
+  private bloomBlurCtx: CanvasRenderingContext2D;
 
   private vignetteCanvas: HTMLCanvasElement;
   private bufW = CANVAS_WIDTH;
@@ -125,6 +161,14 @@ export class PostProcessor {
     this.chBlueCanvas = this.makeBuffer(this.bufW, this.bufH);
     this.chBlueCtx = this.getCtx(this.chBlueCanvas);
 
+    this.bloomCanvas = this.makeBuffer(160, 90);
+    this.bloomCtx = this.getCtx(this.bloomCanvas);
+    this.bloomCtx.imageSmoothingEnabled = true;
+
+    this.bloomBlurCanvas = this.makeBuffer(80, 45);
+    this.bloomBlurCtx = this.getCtx(this.bloomBlurCanvas);
+    this.bloomBlurCtx.imageSmoothingEnabled = true;
+
     this.vignetteCanvas = this.buildVignetteBuffer();
   }
 
@@ -153,11 +197,11 @@ export class PostProcessor {
       minD * 0.36,
       this.bufW / 2,
       this.bufH / 2,
-      maxD * 0.65
+      maxD * 0.66
     );
     grad.addColorStop(0, 'rgba(0, 0, 0, 0)');
-    grad.addColorStop(0.7, 'rgba(5, 7, 12, 0.24)');
-    grad.addColorStop(1, 'rgba(2, 4, 8, 0.72)');
+    grad.addColorStop(0.68, 'rgba(5, 7, 12, 0.2)');
+    grad.addColorStop(1, 'rgba(2, 4, 8, 0.74)');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, this.bufW, this.bufH);
     return c;
@@ -394,8 +438,67 @@ export class PostProcessor {
       drawShakenLayer(this.sceneCanvas, 0, 0);
     }
 
-    // 2. Biome Color Grading Pass (shadow crush + directional tint + contrast punch)
+    // 2. Real-Time HDR Bloom Pass (quarter-res bilinear glow for lasers, explosions, magma, lightning & headlights)
     const grade = BIOME_GRADES[biome];
+    if (grade.bloomStrength > 0.05) {
+      const bw = this.bloomCanvas.width;
+      const bh = this.bloomCanvas.height;
+      const sw2 = this.bloomBlurCanvas.width;
+      const sh2 = this.bloomBlurCanvas.height;
+
+      // Downsample visible camera slice & crush midtones so only bright emissives bloom
+      this.bloomCtx.save();
+      this.bloomCtx.globalCompositeOperation = 'source-over';
+      this.bloomCtx.clearRect(0, 0, bw, bh);
+      this.bloomCtx.filter = 'brightness(0.84) contrast(2.35) saturate(1.45)';
+      this.bloomCtx.drawImage(this.sceneCanvas, sx, sy, sw, sh, 0, 0, bw, bh);
+      this.bloomCtx.filter = 'none';
+      this.bloomCtx.restore();
+
+      // Secondary soft blur downsample pass
+      this.bloomBlurCtx.save();
+      this.bloomBlurCtx.clearRect(0, 0, sw2, sh2);
+      this.bloomBlurCtx.filter = 'blur(2.4px)';
+      this.bloomBlurCtx.drawImage(this.bloomCanvas, 0, 0, sw2, sh2);
+      this.bloomBlurCtx.filter = 'none';
+      this.bloomBlurCtx.restore();
+
+      targetCtx.save();
+      targetCtx.imageSmoothingEnabled = true;
+      targetCtx.globalCompositeOperation = 'screen';
+      targetCtx.globalAlpha = Math.min(0.85, grade.bloomStrength + this.impactFlash * 0.45);
+      targetCtx.drawImage(this.bloomBlurCanvas, 0, 0, dw, dh);
+      targetCtx.globalAlpha = Math.min(0.55, grade.bloomStrength * 0.48);
+      targetCtx.drawImage(this.bloomCanvas, 0, 0, dw, dh);
+      targetCtx.restore();
+    }
+
+    // 3. Volumetric Diagonal Biome Light Shafts (atmospheric god-rays)
+    if (grade.shaftAlpha > 0) {
+      targetCtx.save();
+      targetCtx.globalCompositeOperation = 'screen';
+      const drift = Math.sin(this.elapsed * 0.22) * 34;
+      const rayW = Math.max(110, dw * 0.16);
+      const grad = targetCtx.createLinearGradient(0, 0, dw * 0.6, dh);
+      grad.addColorStop(0, grade.shaftColor);
+      grad.addColorStop(0.55, grade.shaftColor.replace(/[\d.]+\)$/, '0.03)'));
+      grad.addColorStop(1, 'rgba(0,0,0,0)');
+      targetCtx.fillStyle = grad;
+      targetCtx.globalAlpha = grade.shaftAlpha;
+      for (let i = 0; i < 3; i++) {
+        const bx = dw * (0.08 + i * 0.34) + drift * (i % 2 === 0 ? 1 : -0.6);
+        targetCtx.beginPath();
+        targetCtx.moveTo(bx, -20);
+        targetCtx.lineTo(bx + rayW, -20);
+        targetCtx.lineTo(bx + rayW * 1.9 + dh * 0.28, dh + 20);
+        targetCtx.lineTo(bx + dh * 0.28, dh + 20);
+        targetCtx.closePath();
+        targetCtx.fill();
+      }
+      targetCtx.restore();
+    }
+
+    // 4. Biome Color Grading Pass (shadow depth + directional tint + contrast punch)
     targetCtx.globalCompositeOperation = 'multiply';
     targetCtx.globalAlpha = grade.shadowAlpha;
     targetCtx.fillStyle = grade.shadowColor;
@@ -406,18 +509,19 @@ export class PostProcessor {
     targetCtx.fillStyle = grade.tintColor;
     targetCtx.fillRect(0, 0, dw, dh);
 
-    // Subtle 16-bit contrast & highlight lift
+    // Subtle filmic highlight & contrast lift
     targetCtx.globalCompositeOperation = 'overlay';
-    targetCtx.globalAlpha = 0.08;
+    targetCtx.globalAlpha = 0.12;
     targetCtx.fillStyle = '#E2E8F0';
     targetCtx.fillRect(0, 0, dw, dh);
 
-    // 3. Vignette Depth Framing
+    // 5. Vignette Depth Framing (bilinear smooth)
     targetCtx.globalCompositeOperation = 'source-over';
+    targetCtx.imageSmoothingEnabled = true;
     targetCtx.globalAlpha = grade.vignetteAlpha;
     targetCtx.drawImage(this.vignetteCanvas, 0, 0, dw, dh);
 
-    // 4. Low-HP Critical Crimson Edge Pulse
+    // 6. Low-HP Critical Crimson Edge Pulse
     if (options.lowHpRatio > 0 && options.lowHpRatio <= 0.32) {
       const pulseAlpha = (0.14 + 0.14 * Math.sin(this.elapsed * 8)) * (1 - options.lowHpRatio);
       targetCtx.globalAlpha = Math.min(0.32, pulseAlpha);
@@ -426,18 +530,26 @@ export class PostProcessor {
       targetCtx.strokeRect(0, 0, dw, dh);
     }
 
-    // 5. Explosion / Impact Exposure Flash
+    // 7. Explosion / Impact Exposure Flash + Subtle Horizontal Glare
     if (this.impactFlash > 0.01) {
       targetCtx.globalCompositeOperation = 'screen';
       targetCtx.globalAlpha = this.impactFlash;
       targetCtx.fillStyle = this.flashColor;
       targetCtx.fillRect(0, 0, dw, dh);
+
+      targetCtx.globalAlpha = Math.min(0.38, this.impactFlash * 0.75);
+      const flareGrad = targetCtx.createLinearGradient(0, dh * 0.42, 0, dh * 0.58);
+      flareGrad.addColorStop(0, 'rgba(255,255,255,0)');
+      flareGrad.addColorStop(0.5, this.flashColor);
+      flareGrad.addColorStop(1, 'rgba(255,255,255,0)');
+      targetCtx.fillStyle = flareGrad;
+      targetCtx.fillRect(0, dh * 0.42, dw, dh * 0.16);
     }
 
-    // 6. Bullet-Time Dramatic Focus Overlay
+    // 8. Bullet-Time Dramatic Focus Overlay
     this.renderBulletTimeOverlay(targetCtx, dw, dh);
 
-    // 7. Momentary Full-Screen White Flash (Critical Player Damage / Boss Destruction)
+    // 9. Momentary Full-Screen White Flash (Critical Player Damage / Boss Destruction)
     this.renderWhiteFlash(targetCtx, dw, dh);
 
     targetCtx.restore();

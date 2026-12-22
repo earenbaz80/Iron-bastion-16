@@ -1,5 +1,5 @@
-import { CAMO_PALETTES, SKINS } from '../data/constants';
-import { BossTrophyId, CamoId, ChassisType, EnemyTier, SkinId, TurretType } from '../types/game';
+import { CAMO_PALETTES, SKINS, VICTORY_DECALS } from '../data/constants';
+import { BossTrophyId, CamoId, ChassisType, DecalId, EnemyTier, SkinId, TurretType } from '../types/game';
 import { computeProjectedShadow } from './gameLogic';
 import {
   areCoreTankSpritesReady,
@@ -22,6 +22,7 @@ export interface TankVisualSpec {
   turret: TurretType;
   camo: CamoId;
   skin: SkinId;
+  decal?: DecalId;
   isEnemy?: boolean;
   enemyTier?: EnemyTier | 'boss';
   bossVariant?: BossTrophyId;
@@ -36,7 +37,7 @@ interface ResolvedPalette {
   accent: string;
   trim: string;
   glow: string;
-  pattern: 'solid' | 'camo' | 'stripes' | 'stealth' | 'grid' | 'royal';
+  pattern: SpriteTintPalette['pattern'];
 }
 
 function shadeHex(hex: string, factor: number): string {
@@ -66,24 +67,24 @@ export function resolveTankPalette(spec: TankVisualSpec): ResolvedPalette {
       case 'gatling':
         return {
           key: 'enemy_gatling',
-          deep: '#431407',
-          secondary: '#9A3412',
-          primary: '#EA580C',
-          highlight: '#FDBA74',
-          accent: '#FACC15',
-          trim: '#FEF08A',
-          glow: '#FACC15',
+          deep: '#1F1A1B',
+          secondary: '#25292F',
+          primary: '#C83028',
+          highlight: '#EF4444',
+          accent: '#D97706',
+          trim: '#F8FAFC',
+          glow: '#F59E0B',
           pattern: 'stripes',
         };
       case 'heavy':
         return {
           key: 'enemy_heavy',
-          deep: '#3B0707',
-          secondary: '#7F1D1D',
-          primary: '#B91C1C',
+          deep: '#1C1E22',
+          secondary: '#23262B',
+          primary: '#C83028',
           highlight: '#F87171',
-          accent: '#FCA5A5',
-          trim: '#FECACA',
+          accent: '#D97706',
+          trim: '#F8FAFC',
           glow: '#EF4444',
           pattern: 'solid',
         };
@@ -201,13 +202,13 @@ export function resolveTankPalette(spec: TankVisualSpec): ResolvedPalette {
       default:
         return {
           key: 'enemy_grunt',
-          deep: '#450A0A',
-          secondary: '#7F1D1D',
-          primary: '#DC2626',
-          highlight: '#F87171',
-          accent: '#FB923C',
-          trim: '#FED7AA',
-          glow: '#FB923C',
+          deep: '#1B1E23',
+          secondary: '#22262B',
+          primary: '#D96B27',
+          highlight: '#FB923C',
+          accent: '#EF4444',
+          trim: '#F8FAFC',
+          glow: '#EF4444',
           pattern: 'solid',
         };
     }
@@ -225,7 +226,7 @@ export function resolveTankPalette(spec: TankVisualSpec): ResolvedPalette {
       accent: camo.highlight,
       trim: '#E2E8F0',
       glow: '#F59E0B',
-      pattern: 'solid',
+      pattern: camo.pattern ?? 'solid',
     };
   }
   return {
@@ -598,6 +599,16 @@ function drawSpriteTank(
   ctx.save();
   ctx.rotate(bodyTheta);
 
+  // Grounded contact ambient occlusion shadow beneath hull for crisp 3D depth
+  if (!options?.flashHit) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.34)';
+    ctx.beginPath();
+    ctx.ellipse(0, 2, hullSpec.drawW * 0.58, hullSpec.drawH * 0.52, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
   // Draw animated tracks tucked symmetrically on left & right flanks
   const trackW = Math.round(hullSpec.drawW * 0.26);
   const trackH = Math.round(hullSpec.drawH * 0.96);
@@ -605,14 +616,27 @@ function drawSpriteTank(
   ctx.drawImage(trackImg, -trackOffsetX, -Math.round(trackH / 2), trackW, trackH);
   ctx.drawImage(trackImg, trackOffsetX - trackW, -Math.round(trackH / 2), trackW, trackH);
 
-  // Turbo thruster exhaust flame behind hull
+  // Smooth glowing dual ion turbo thruster plumes behind hull
   if (options?.turbo) {
-    ctx.fillStyle = '#38BDF8';
-    ctx.fillRect(-7, Math.round(hullSpec.drawH * 0.48), 4, 6);
-    ctx.fillRect(3, Math.round(hullSpec.drawH * 0.48), 4, 6);
-    ctx.fillStyle = '#E0F2FE';
-    ctx.fillRect(-6, Math.round(hullSpec.drawH * 0.48), 2, 3);
-    ctx.fillRect(4, Math.round(hullSpec.drawH * 0.48), 2, 3);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const flameLen = 9 + Math.sin((options.timeSec ?? 0) * 42) * 3;
+    for (const fx of [-5, 5]) {
+      const grad = ctx.createLinearGradient(
+        fx,
+        hullSpec.drawH * 0.44,
+        fx,
+        hullSpec.drawH * 0.44 + flameLen
+      );
+      grad.addColorStop(0, '#FFFFFF');
+      grad.addColorStop(0.35, '#38BDF8');
+      grad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.ellipse(fx, hullSpec.drawH * 0.44 + flameLen * 0.45, 3.2, flameLen * 0.65, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
   }
 
   // Draw recolored hull sprite
@@ -687,6 +711,19 @@ function drawSpriteTank(
       turretSpec.drawW,
       turretSpec.drawH
     );
+
+    // Subtle directional metallic specular glint on turret dome for HD-2D sheen
+    if (!options?.flashHit) {
+      const domeR = turretSpec.drawW * 0.34;
+      const specGrad = ctx.createRadialGradient(-domeR * 0.35, -domeR * 0.35 + recoil, 0.5, 0, recoil, domeR);
+      specGrad.addColorStop(0, 'rgba(255, 255, 255, 0.22)');
+      specGrad.addColorStop(0.55, 'rgba(255, 255, 255, 0.04)');
+      specGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = specGrad;
+      ctx.beginPath();
+      ctx.arc(0, recoil, domeR, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     if (spec.turret === 'railgun' && !options?.flashHit) {
       // Twin magnetic rails + glowing cyan accelerator core
@@ -765,12 +802,82 @@ function drawSpriteTank(
       ctx.fillRect(1, 4 + recoil, 3, 1);
     }
 
+    // Large metallic victory emblem badge on turret dome
+    if (spec.decal && spec.decal !== 'none' && !options?.flashHit) {
+      const def = VICTORY_DECALS.find((d) => d.id === spec.decal);
+      if (def) {
+        const ey = recoil;
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(0, ey, 6.2, 0, Math.PI * 2);
+        ctx.fillStyle = def.metalRim;
+        ctx.fill();
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = '#090D16';
+        ctx.stroke();
+
+        const mGrad = ctx.createLinearGradient(-4, ey - 4, 4, ey + 4);
+        mGrad.addColorStop(0, def.metalHighlight);
+        mGrad.addColorStop(0.5, def.metalPrimary);
+        mGrad.addColorStop(1, def.metalRim);
+        ctx.fillStyle = mGrad;
+        ctx.beginPath();
+        if (spec.decal === 'victory_star') {
+          for (let i = 0; i < 10; i++) {
+            const ang = -Math.PI / 2 + (i * Math.PI) / 5;
+            const r = i % 2 === 0 ? 4.8 : 2.1;
+            const sx = Math.cos(ang) * r;
+            const sy = ey + Math.sin(ang) * r;
+            if (i === 0) ctx.moveTo(sx, sy);
+            else ctx.lineTo(sx, sy);
+          }
+          ctx.closePath();
+          ctx.fill();
+        } else if (spec.decal === 'lightning_badge') {
+          ctx.moveTo(1.2, ey - 4.6);
+          ctx.lineTo(-2.8, ey + 0.5);
+          ctx.lineTo(0.2, ey + 0.5);
+          ctx.lineTo(-1.2, ey + 4.8);
+          ctx.lineTo(2.8, ey - 0.6);
+          ctx.lineTo(-0.2, ey - 0.6);
+          ctx.closePath();
+          ctx.fill();
+        } else if (spec.decal === 'iron_cross') {
+          ctx.fillRect(-1.4, ey - 4.4, 2.8, 8.8);
+          ctx.fillRect(-4.4, ey - 1.4, 8.8, 2.8);
+        } else if (spec.decal === 'skull_emblem') {
+          ctx.arc(0, ey - 0.8, 3.1, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillRect(-2.0, ey + 1.4, 4.0, 2.2);
+          ctx.fillStyle = '#090D16';
+          ctx.fillRect(-1.9, ey - 1.4, 1.3, 1.3);
+          ctx.fillRect(0.6, ey - 1.4, 1.3, 1.3);
+        } else if (spec.decal === 'bastion_crest') {
+          ctx.moveTo(0, ey - 4.5);
+          ctx.lineTo(3.8, ey - 2.8);
+          ctx.lineTo(3.2, ey + 1.6);
+          ctx.lineTo(0, ey + 4.6);
+          ctx.lineTo(-3.2, ey + 1.6);
+          ctx.lineTo(-3.8, ey - 2.8);
+          ctx.closePath();
+          ctx.fill();
+        }
+        // Subtle metallic specular glint dot
+        ctx.fillStyle = 'rgba(255,255,255,0.65)';
+        ctx.beginPath();
+        ctx.arc(-2.1, ey - 2.1, 1.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
     // Optional Player Identification LED dot on turret cupola
     if (options?.playerBadgeColor && !options?.flashHit) {
+      const badgeY = spec.decal && spec.decal !== 'none' ? 5.6 + recoil : -2 + recoil;
       ctx.fillStyle = '#07090D';
-      ctx.fillRect(-2, -2 + recoil, 4, 4);
+      ctx.fillRect(-2, badgeY, 4, 4);
       ctx.fillStyle = options.playerBadgeColor;
-      ctx.fillRect(-1.5, -1.5 + recoil, 3, 3);
+      ctx.fillRect(-1.5, badgeY + 0.5, 3, 3);
     }
 
     ctx.restore();
@@ -787,19 +894,38 @@ function drawSpriteTank(
 
   ctx.imageSmoothingEnabled = prevSmooth;
 
-  // 4. Energy Shield Ring
+  // 4. Luminous Multi-Layer Energy Shield Ring
   if (options?.shieldRatio && options.shieldRatio > 0) {
+    const t = options.timeSec ?? 0;
+    const ratio = Math.min(1, options.shieldRatio);
     ctx.save();
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
-    ctx.lineWidth = 3;
+    ctx.globalCompositeOperation = 'lighter';
+    const shGrad = ctx.createRadialGradient(0, 0, 13, 0, 0, 23);
+    shGrad.addColorStop(0, 'rgba(56, 189, 248, 0)');
+    shGrad.addColorStop(0.75, 'rgba(56, 189, 248, 0.14)');
+    shGrad.addColorStop(1, 'rgba(56, 189, 248, 0.28)');
+    ctx.fillStyle = shGrad;
+    ctx.beginPath();
+    ctx.arc(0, 0, 22, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.28)';
+    ctx.lineWidth = 3.5;
     ctx.beginPath();
     ctx.arc(0, 0, 21, 0, Math.PI * 2);
     ctx.stroke();
 
-    ctx.strokeStyle = '#38BDF8';
+    ctx.strokeStyle = '#7DD3FC';
+    ctx.lineWidth = 1.75;
+    ctx.beginPath();
+    ctx.arc(0, 0, 21, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
+    ctx.stroke();
+
+    // Rotating bright glint arc on outer shield rim
+    ctx.strokeStyle = '#FFFFFF';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.arc(0, 0, 21, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, options.shieldRatio));
+    ctx.arc(0, 0, 21, t * 2.4, t * 2.4 + 0.55);
     ctx.stroke();
     ctx.restore();
   }

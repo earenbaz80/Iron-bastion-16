@@ -115,6 +115,30 @@ export const WEATHER_EFFECTS: Record<WeatherType, WeatherGameplayEffects> = {
     shroudAlpha: 0.66,
     aiSightRange: 330,
   },
+  acid_rain: {
+    label: 'Lluvia Ácida',
+    handlingNote: 'Suelo corrosivo resbaladizo · Niebla tóxica',
+    traction: 0.4,
+    turnRateMult: 0.8,
+    speedMult: 0.96,
+    windX: -12,
+    windY: 14,
+    visibilityRadius: 290,
+    shroudAlpha: 0.44,
+    aiSightRange: 420,
+  },
+  ash: {
+    label: 'Lluvia de Ceniza',
+    handlingNote: 'Ceniza volcánica en suspensión · Bruma térmica',
+    traction: 0.72,
+    turnRateMult: 0.9,
+    speedMult: 0.95,
+    windX: 8,
+    windY: 4,
+    visibilityRadius: 260,
+    shroudAlpha: 0.46,
+    aiSightRange: 390,
+  },
 };
 
 export function getWeatherGameplayEffects(weather: WeatherType): WeatherGameplayEffects {
@@ -273,6 +297,66 @@ export function pickEnemyTierForRoll(
 export function calculateStreakMultiplier(combo: number, mode: GameMode): number {
   const maxMult = mode === 'time_attack' ? 10 : 8;
   return Math.min(maxMult, Math.max(1, combo));
+}
+
+export interface StreakTierInfo {
+  tier: 0 | 1 | 2 | 3 | 4;
+  label: string;
+  bonusLabel: string;
+  scrapBonusPct: number;
+  fireRateBoost: number;
+  accent: 'sky' | 'amber' | 'orange' | 'emerald';
+}
+
+export function getStreakTierInfo(combo: number, _mode?: GameMode): StreakTierInfo {
+  if (combo >= 12) {
+    return {
+      tier: 4,
+      label: 'LEYENDA',
+      bonusLabel: '+50% CH · +18% CAD',
+      scrapBonusPct: 50,
+      fireRateBoost: 1.18,
+      accent: 'emerald',
+    };
+  }
+  if (combo >= 8) {
+    return {
+      tier: 3,
+      label: 'DEVASTADOR',
+      bonusLabel: '+35% CH · +14% CAD',
+      scrapBonusPct: 35,
+      fireRateBoost: 1.14,
+      accent: 'orange',
+    };
+  }
+  if (combo >= 5) {
+    return {
+      tier: 2,
+      label: 'IMPARABLE',
+      bonusLabel: '+20% CH · +10% CAD',
+      scrapBonusPct: 20,
+      fireRateBoost: 1.1,
+      accent: 'amber',
+    };
+  }
+  if (combo >= 3) {
+    return {
+      tier: 1,
+      label: 'EN RACHA',
+      bonusLabel: '+10% CH · +5% CAD',
+      scrapBonusPct: 10,
+      fireRateBoost: 1.05,
+      accent: 'sky',
+    };
+  }
+  return {
+    tier: 0,
+    label: '',
+    bonusLabel: '',
+    scrapBonusPct: 0,
+    fireRateBoost: 1,
+    accent: 'sky',
+  };
 }
 
 export function calculateKillPoints(
@@ -750,8 +834,17 @@ export interface MutatorMultipliers {
   speedMult: number;
   fireRateMult: number;
   dmgMult: number;
+  enemyDmgMult: number;
+  enemyCountMult: number;
+  extraBounces: number;
+  bounceBonusMult: number;
+  comboTimerBonus: number;
   zeroArmor: boolean;
   explosiveAmmo: boolean;
+  dynamicStorms: boolean;
+  vampiricCombat: boolean;
+  ricochetMayhem: boolean;
+  eliteSwarm: boolean;
   bonusPct: number;
 }
 
@@ -762,6 +855,9 @@ export function computeMutatorMultipliers(mutators: readonly MutatorId[] = []): 
     if (active.has(m.id)) bonusPct += m.rewardPct;
   }
   const rewardMult = 1 + bonusPct / 100;
+  const vampiricCombat = active.has('vampiric_combat');
+  const ricochetMayhem = active.has('ricochet_mayhem');
+  const eliteSwarm = active.has('elite_swarm');
   return {
     scoreMult: rewardMult,
     scrapMult: rewardMult,
@@ -769,8 +865,17 @@ export function computeMutatorMultipliers(mutators: readonly MutatorId[] = []): 
     speedMult: active.has('turbo_frenzy') ? 1.25 : 1,
     fireRateMult: active.has('turbo_frenzy') ? 1.25 : 1,
     dmgMult: active.has('explosive_ammo') ? 1.2 : 1,
+    enemyDmgMult: vampiricCombat ? 1.25 : 1,
+    enemyCountMult: eliteSwarm ? 1.35 : 1,
+    extraBounces: ricochetMayhem ? 2 : 0,
+    bounceBonusMult: ricochetMayhem ? 1.35 : 1.15,
+    comboTimerBonus: eliteSwarm ? 1.5 : 0,
     zeroArmor: active.has('zero_armor'),
     explosiveAmmo: active.has('explosive_ammo'),
+    dynamicStorms: active.has('dynamic_storms'),
+    vampiricCombat,
+    ricochetMayhem,
+    eliteSwarm,
     bonusPct,
   };
 }
@@ -1038,10 +1143,12 @@ export function pickSectorObjective(
   }
   if (sector <= 1) return 'exterminate';
   const nonBossIndex = sector - Math.floor(sector / 3) - 1;
-  const mod = nonBossIndex % 3;
-  if (mod === 1) return 'capture_zone';
-  if (mod === 2) return 'destroy_cores';
-  return 'escort_convoy';
+  if (nonBossIndex % 3 === 0) return 'escort_convoy';
+  const nonEscortRank = nonBossIndex - Math.floor(nonBossIndex / 3) - 1;
+  const subMod = nonEscortRank % 3;
+  if (subMod === 0) return 'capture_zone';
+  if (subMod === 1) return 'destroy_cores';
+  return 'fob_siege';
 }
 
 export function rollRunPerkChoices(
@@ -1366,6 +1473,7 @@ export function pickArenaEvent(
 ): ArenaEventKind {
   const pool: ArenaEventKind[] = [
     'meteor_shower',
+    'fire_storm',
     'blackout',
     'overcharge_storm',
     'electric_fog',
@@ -1380,6 +1488,8 @@ export function getArenaEventLabel(kind: ArenaEventKind): string {
   switch (kind) {
     case 'meteor_shower':
       return 'Lluvia de Meteoros';
+    case 'fire_storm':
+      return 'Tormenta de Fuego';
     case 'blackout':
       return 'Apagón Táctico';
     case 'overcharge_storm':

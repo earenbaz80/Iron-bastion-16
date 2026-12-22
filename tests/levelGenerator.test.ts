@@ -163,8 +163,8 @@ describe('Sector map generator & collision invariants', () => {
     expect(pickBiomeWeather('coast', 1, 'conquest', 0.5)).toBe('rain');
     expect(pickBiomeWeather('glacier', 2, 'conquest', 0.5)).toBe('snow');
     expect(pickBiomeWeather('glacier', 2, 'conquest', 0.85)).toBe('heavy_fog');
-    expect(pickBiomeWeather('foundry', 4, '1p_campaign', 0.72)).toBe('sandstorm');
-    expect(pickBiomeWeather('foundry', 2, '1p_campaign', 0.4)).toBe('heavy_fog');
+    expect(pickBiomeWeather('foundry', 4, '1p_campaign', 0.72)).toBe('ash');
+    expect(pickBiomeWeather('foundry', 2, '1p_campaign', 0.4)).toBe('acid_rain');
     expect(pickBiomeWeather('citadel', 5, '1p_campaign', 0.4)).toBe('snow');
     expect(pickBiomeWeather('asphalt', 1, '1p_campaign', 0.75)).toBe('heavy_fog');
   });

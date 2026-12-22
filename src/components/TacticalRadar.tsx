@@ -423,25 +423,25 @@ export function TacticalRadar({
   return (
     <aside
       aria-label="Radar táctico"
-      className={`pointer-events-auto select-none z-20 bg-[#090C11]/90 border border-slate-700/90 shadow-[0_2px_0_#05070A] ${className}`}
+      className={`pointer-events-auto select-none z-20 bg-[#041d26]/92 border border-cyan-400/55 shadow-[0_0_16px_rgba(6,182,212,0.18)] ${className}`}
     >
       <div
-        className={`flex items-center justify-between gap-2 bg-[#111722] border-b border-slate-700/80 ${
+        className={`flex items-center justify-between gap-2 bg-[#072e3b] border-b border-cyan-400/40 ${
           isPhone ? 'px-2 py-1' : 'px-2.5 py-1.5'
         }`}
       >
         <div className="flex items-center gap-1.5 min-w-0">
-          <Radar className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
-          <span className="font-pixel text-[9px] text-emerald-300 tracking-wider">
+          <Radar className="h-3.5 w-3.5 text-cyan-300 shrink-0" />
+          <span className="font-tactical font-bold text-[10px] uppercase tracking-[0.16em] text-cyan-100">
             RADAR
           </span>
         </div>
 
         <div className="flex items-center gap-1">
-          <span className="font-pixel font-tabular text-[9px] text-slate-300 leading-none mr-0.5">
-            <span className="text-emerald-400">{alliedCount}</span>
-            <span className="text-slate-500 mx-0.5">/</span>
-            <span className="text-red-400">{hostileCount}</span>
+          <span className="font-tabular font-bold text-[10px] text-cyan-100 leading-none mr-0.5">
+            <span className="text-emerald-300">{alliedCount}</span>
+            <span className="text-cyan-400/50 mx-0.5">/</span>
+            <span className="text-orange-400">{hostileCount}</span>
           </span>
           {!collapsed && (
             <button
@@ -452,7 +452,7 @@ export function TacticalRadar({
               }}
               title={expanded ? 'Reducir radar [M]' : 'Ampliar radar [M]'}
               aria-label={expanded ? 'Reducir radar' : 'Ampliar radar'}
-              className="text-slate-400 hover:text-amber-300 border border-slate-700/80 bg-[#0B1018] p-0.5 transition-colors cursor-pointer"
+              className="text-cyan-200 hover:text-white border border-cyan-400/40 bg-[#041d26] p-0.5 transition-colors cursor-pointer"
             >
               {expanded ? (
                 <Minimize2 className="h-3 w-3" />
@@ -469,7 +469,7 @@ export function TacticalRadar({
             }}
             title={collapsed ? 'Expandir radar' : 'Contraer radar'}
             aria-label={collapsed ? 'Expandir radar' : 'Contraer radar'}
-            className="text-slate-400 hover:text-white border border-slate-700/80 bg-[#0B1018] p-0.5 transition-colors cursor-pointer"
+            className="text-cyan-200 hover:text-white border border-cyan-400/40 bg-[#041d26] p-0.5 transition-colors cursor-pointer"
           >
             {collapsed ? (
               <ChevronDown className="h-3 w-3" />
@@ -522,7 +522,7 @@ export function TacticalRadar({
           </div>
 
           <div
-            className={`flex items-center justify-between border-t border-slate-800 bg-[#0B1018] font-pixel text-[7px] tracking-tight text-slate-400 ${
+            className={`flex items-center justify-between border-t border-cyan-400/30 bg-[#05212b] font-tactical font-semibold text-[9px] tracking-wider text-cyan-200/80 ${
               isPhone ? 'px-2 py-1 gap-1' : 'px-2.5 py-1 gap-2'
             }`}
           >
@@ -531,11 +531,11 @@ export function TacticalRadar({
               {mode === '4p_versus' ? 'YO' : 'ALI'}
             </span>
             <span className="inline-flex items-center gap-1">
-              <span className="inline-block w-2 h-2 bg-red-500 shrink-0" />
+              <span className="inline-block w-2 h-2 bg-orange-500 shrink-0" />
               {mode === '4p_versus' ? 'RIV' : 'ENM'}
             </span>
             <span className="inline-flex items-center gap-1">
-              <span className="inline-block w-2 h-2 bg-amber-400 shrink-0" />
+              <span className="inline-block w-2 h-2 bg-cyan-300 shrink-0" />
               {mode === 'conquest' ? 'BAS [M]' : 'BAS'}
             </span>
           </div>

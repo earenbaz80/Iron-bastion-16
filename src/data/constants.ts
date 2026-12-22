@@ -4,9 +4,11 @@ import {
   BossTrophyDef,
   BossTrophyId,
   CamoId,
+  CamoPattern,
   ChassisType,
   CrosshairStyle,
   DailyContractDef,
+  DecalId,
   Difficulty,
   DoctrineBranch,
   DoctrineDef,
@@ -25,6 +27,7 @@ import {
   SecondaryWeaponKind,
   SkinDef,
   SurvivalShopItemId,
+  TopTurretId,
   TurretType,
   UpgradeKey,
   UserProfile,
@@ -42,19 +45,173 @@ export const MEGA_GRID_COLS = 50; // 50 * 32 = 1600
 export const MEGA_GRID_ROWS = 32; // 32 * 32 = 1024
 export const ARENA_OFFSET_Y = 12;
 
-export const CAMO_PALETTES: Record<
-  CamoId,
-  { name: string; base: string; dark: string; highlight: string }
-> = {
-  olive: { name: 'Oliva Táctico', base: '#4B6B3C', dark: '#2E4424', highlight: '#769B5D' },
-  arctic: { name: 'Ártico', base: '#9FB3C8', dark: '#5C7085', highlight: '#D9E4EE' },
-  cobalt: { name: 'Cobalto', base: '#34669E', dark: '#1D3E66', highlight: '#6298D4' },
-  graphite: { name: 'Grafito', base: '#475569', dark: '#283240', highlight: '#7A8B9E' },
-  crimson: { name: 'Carmesí', base: '#9F1239', dark: '#4C0519', highlight: '#FB7185' },
-  desert_gold: { name: 'Oro de Duna', base: '#B45309', dark: '#78350F', highlight: '#FCD34D' },
-  obsidian_red: { name: 'Obsidiana Roja', base: '#27272A', dark: '#09090B', highlight: '#EF4444' },
-  jungle_tiger: { name: 'Tigre Selva', base: '#3F6212', dark: '#1A2E05', highlight: '#A3E635' },
+export interface CamoPaletteDef {
+  name: string;
+  base: string;
+  dark: string;
+  highlight: string;
+  category: 'standard' | 'urban' | 'desert' | 'forest';
+  pattern: CamoPattern;
+  unlockText: string;
+}
+
+export const CAMO_PALETTES: Record<CamoId, CamoPaletteDef> = {
+  olive: { name: 'Oliva Táctico', base: '#4B6B3C', dark: '#2E4424', highlight: '#769B5D', category: 'standard', pattern: 'solid', unlockText: 'Inicial' },
+  arctic: { name: 'Ártico', base: '#9FB3C8', dark: '#5C7085', highlight: '#D9E4EE', category: 'standard', pattern: 'solid', unlockText: 'Inicial' },
+  cobalt: { name: 'Cobalto', base: '#34669E', dark: '#1D3E66', highlight: '#6298D4', category: 'standard', pattern: 'solid', unlockText: 'Inicial' },
+  graphite: { name: 'Grafito', base: '#475569', dark: '#283240', highlight: '#7A8B9E', category: 'standard', pattern: 'solid', unlockText: 'Inicial' },
+  crimson: { name: 'Carmesí', base: '#9F1239', dark: '#4C0519', highlight: '#FB7185', category: 'standard', pattern: 'solid', unlockText: 'Inicial' },
+  obsidian_red: { name: 'Obsidiana Roja', base: '#27272A', dark: '#09090B', highlight: '#EF4444', category: 'standard', pattern: 'solid', unlockText: 'Inicial' },
+  urban_splinter: { name: 'Splinter Urbano', base: '#64748B', dark: '#2B3544', highlight: '#CBD5E1', category: 'urban', pattern: 'urban_splinter', unlockText: 'Completa 2 sectores' },
+  urban_digital: { name: 'Digital Cíclope', base: '#475569', dark: '#1E293B', highlight: '#38BDF8', category: 'urban', pattern: 'urban_digital', unlockText: 'Logro Primera Sangre o 50 bajas' },
+  desert_gold: { name: 'Oro de Duna', base: '#B45309', dark: '#78350F', highlight: '#FCD34D', category: 'desert', pattern: 'desert_dune', unlockText: 'Derrota 1 jefe Dreadnought' },
+  desert_digital: { name: 'Digital Desierto', base: '#D97706', dark: '#78350F', highlight: '#FEF3C7', category: 'desert', pattern: 'desert_digital', unlockText: 'Completa 4 sectores' },
+  jungle_tiger: { name: 'Tigre Selva', base: '#3F6212', dark: '#1A2E05', highlight: '#A3E635', category: 'forest', pattern: 'forest_tiger', unlockText: 'Logro Imparable o combo x6' },
+  forest_m81: { name: 'Bosque M81', base: '#365314', dark: '#14331A', highlight: '#84CC16', category: 'forest', pattern: 'forest_m81', unlockText: 'Completa 3 sectores' },
 };
+
+export const ALL_CAMO_IDS = Object.keys(CAMO_PALETTES) as CamoId[];
+
+export interface DecalDef {
+  id: DecalId;
+  name: string;
+  shortLabel: string;
+  desc: string;
+  metalPrimary: string;
+  metalHighlight: string;
+  metalRim: string;
+  glowColor: string;
+  unlockText: string;
+}
+
+export const VICTORY_DECALS: DecalDef[] = [
+  {
+    id: 'none',
+    name: 'Sin calcomanía',
+    shortLabel: 'Ninguna',
+    desc: 'Torreta limpia de fábrica sin emblemas metálicos.',
+    metalPrimary: '#94A3B8',
+    metalHighlight: '#E2E8F0',
+    metalRim: '#475569',
+    glowColor: '#94A3B8',
+    unlockText: 'Inicial',
+  },
+  {
+    id: 'victory_star',
+    name: 'Estrella de Asedio',
+    shortLabel: '★ Estrella',
+    desc: 'Emblema metálico dorado de campaña y victoria.',
+    metalPrimary: '#F59E0B',
+    metalHighlight: '#FEF08A',
+    metalRim: '#78350F',
+    glowColor: '#FBBF24',
+    unlockText: 'Completa 1 sector o Primera Sangre',
+  },
+  {
+    id: 'lightning_badge',
+    name: 'Rayos de Furia',
+    shortLabel: '⚡ Rayo',
+    desc: 'Insignia cromada cian de velocidad y ataque relámpago.',
+    metalPrimary: '#06B6D4',
+    metalHighlight: '#E0F2FE',
+    metalRim: '#0E7490',
+    glowColor: '#38BDF8',
+    unlockText: 'Logro Saltador/Imparable o combo x8',
+  },
+  {
+    id: 'skull_emblem',
+    name: 'Cráneo de Hierro',
+    shortLabel: '☠ Calavera',
+    desc: 'Símbolo en acero pulido de cazador de jefes.',
+    metalPrimary: '#CBD5E1',
+    metalHighlight: '#FFFFFF',
+    metalRim: '#334155',
+    glowColor: '#F87171',
+    unlockText: 'Derrota 1 jefe Dreadnought',
+  },
+  {
+    id: 'iron_cross',
+    name: 'Cruz de Bastión',
+    shortLabel: '✚ Cruz',
+    desc: 'Medalla de bronce y oro por defensa estelar.',
+    metalPrimary: '#EA580C',
+    metalHighlight: '#FED7AA',
+    metalRim: '#431407',
+    glowColor: '#FB923C',
+    unlockText: 'Completa 5 sectores o Ángel Guardián',
+  },
+  {
+    id: 'bastion_crest',
+    name: 'Escudo del Bastión',
+    shortLabel: '🛡 Escudo',
+    desc: 'Insignia real platino-oro de la guardia acorazada.',
+    metalPrimary: '#FACC15',
+    metalHighlight: '#FFFFFF',
+    metalRim: '#854D0E',
+    glowColor: '#22D3EE',
+    unlockText: '2 trofeos de jefe o Élite/Leyenda',
+  },
+];
+
+export const ALL_DECAL_IDS: DecalId[] = VICTORY_DECALS.map((d) => d.id);
+
+export function isCamoUnlocked(
+  profile: Pick<UserProfile, 'stats' | 'unlockedAchievements' | 'bossTrophies'>,
+  camoId: CamoId
+): boolean {
+  const stats = profile.stats;
+  const ach = profile.unlockedAchievements ?? [];
+  const trophies = profile.bossTrophies ?? [];
+  switch (camoId) {
+    case 'urban_splinter':
+      return stats.sectorsCleared >= 2;
+    case 'urban_digital':
+      return ach.includes('first_blood') || stats.totalKills >= 50;
+    case 'desert_gold':
+      return stats.bossesDefeated >= 1 || trophies.length >= 1;
+    case 'desert_digital':
+      return stats.sectorsCleared >= 4;
+    case 'jungle_tiger':
+      return ach.includes('unstoppable') || ach.includes('scrap_hunter') || stats.bestCombo >= 6;
+    case 'forest_m81':
+      return stats.sectorsCleared >= 3 || ach.includes('tactical_jumper');
+    default:
+      return true;
+  }
+}
+
+export function isDecalUnlocked(
+  profile: Pick<UserProfile, 'stats' | 'unlockedAchievements' | 'bossTrophies'>,
+  decalId: DecalId
+): boolean {
+  const stats = profile.stats;
+  const ach = profile.unlockedAchievements ?? [];
+  const trophies = profile.bossTrophies ?? [];
+  switch (decalId) {
+    case 'none':
+      return true;
+    case 'victory_star':
+      return stats.sectorsCleared >= 1 || ach.includes('first_blood');
+    case 'lightning_badge':
+      return (
+        ach.includes('tactical_jumper') ||
+        ach.includes('unstoppable') ||
+        stats.bestCombo >= 8
+      );
+    case 'skull_emblem':
+      return stats.bossesDefeated >= 1 || trophies.length >= 1;
+    case 'iron_cross':
+      return stats.sectorsCleared >= 5 || ach.includes('guardian_angel');
+    case 'bastion_crest':
+      return (
+        ach.includes('elite_champion') ||
+        ach.includes('bastion_legend') ||
+        trophies.length >= 2
+      );
+    default:
+      return false;
+  }
+}
 
 export interface ProjectileTrailDef {
   id: ProjectileTrailId;
@@ -254,6 +411,45 @@ export const FIELD_SHOP_ITEMS: FieldShopItemDef[] = [
   },
 ];
 
+export interface TopTurretDef {
+  id: TopTurretId;
+  name: string;
+  shortLabel: string;
+  desc: string;
+  cost: number;
+}
+
+export const TOP_TURRET_SPECS: TopTurretDef[] = [
+  {
+    id: 'none',
+    name: 'Sin torreta superior',
+    shortLabel: 'Estándar',
+    desc: 'Perfil limpio de fábrica con escotilla y antena corta.',
+    cost: 0,
+  },
+  {
+    id: 'autocannon',
+    name: 'RWS Compacta',
+    shortLabel: 'Ametralladora',
+    desc: 'Torreta remota pequeña de perfil bajo con cañón automático y óptica.',
+    cost: 120,
+  },
+  {
+    id: 'rocket_single',
+    name: 'Lanzacohetes Simple',
+    shortLabel: '1 Tubo',
+    desc: 'Módulo superior ligero con un tubo lanzacohetes blindado.',
+    cost: 180,
+  },
+  {
+    id: 'rocket_double',
+    name: 'Lanzacohetes Doble',
+    shortLabel: '2 Tubos',
+    desc: 'Afuste superior doble con dos tubos lanzacohetes paralelos y mira láser.',
+    cost: 280,
+  },
+];
+
 export interface PassiveModuleDef {
   id: PassiveModuleId;
   name: string;
@@ -342,6 +538,34 @@ export const MUTATORS: MutatorDef[] = [
     name: 'Frenesí Turbo',
     desc: 'Todos los tanques son +25% más rápidos y disparan más rápido.',
     rewardPct: 25,
+    accent: 'emerald',
+  },
+  {
+    id: 'dynamic_storms',
+    name: 'Tormenta Dinámica',
+    desc: 'El clima cambia en mitad del sector con ráfagas y truenos.',
+    rewardPct: 25,
+    accent: 'sky',
+  },
+  {
+    id: 'vampiric_combat',
+    name: 'Blindaje Vampiro',
+    desc: 'Cada baja restaura +10 HP/escudo, pero el enemigo pega +25%.',
+    rewardPct: 20,
+    accent: 'rose',
+  },
+  {
+    id: 'ricochet_mayhem',
+    name: 'Rebote Letal',
+    desc: '+2 rebotes extra en tus disparos y +20% de daño tras rebotar.',
+    rewardPct: 15,
+    accent: 'amber',
+  },
+  {
+    id: 'elite_swarm',
+    name: 'Enjambre Élite',
+    desc: '+35% enemigos por sector y ventana de racha extendida +1.5s.',
+    rewardPct: 35,
     accent: 'emerald',
   },
 ];
@@ -902,6 +1126,10 @@ export function createDefaultProfile(): UserProfile {
     players: createDefaultPlayers(),
     crtEnabled: false,
     postFxEnabled: true,
+    graphics3DQuality: 'high',
+    camera3DPreset: 'tactical',
+    laserSight3D: true,
+    ambientAudioEnabled: true,
     autoAimEnabled: false,
     hapticsEnabled: true,
     musicEnabled: true,
@@ -911,6 +1139,7 @@ export function createDefaultProfile(): UserProfile {
     sfxVolume: 0.85,
     crosshair: { style: 'tactical', color: '#FACC15' },
     secondaryWeapon: 'missile',
+    unlockedTopTurrets: ['none'],
     soloWingmanEnabled: false,
     mastery: createDefaultMastery(),
     prestigeLevel: 0,
@@ -970,6 +1199,18 @@ export const SECONDARY_WEAPONS: Record<
     id: 'napalm',
     name: 'Barrera de Napalm',
     desc: 'Despliega un charco incendiario durante 6s que calcina enemigos dentro del área.',
+    maxAmmo: 3,
+  },
+  rail_salvo: {
+    id: 'rail_salvo',
+    name: 'Salva Orbital',
+    desc: 'Dispara 3 haces electromagnéticos perforantes en abanico que atraviesan búnkeres y aturden.',
+    maxAmmo: 3,
+  },
+  cryo_nova: {
+    id: 'cryo_nova',
+    name: 'Nova Criogénica',
+    desc: 'Onda gélida de 150px que congela proyectiles, ralentiza al 55% y vuelve frágil el blindaje.',
     maxAmmo: 3,
   },
 };
@@ -1331,37 +1572,37 @@ export const DIFFICULTY_META: Record<Difficulty, DifficultyMeta> = {
   },
   veteran: {
     name: 'Veterano',
-    hpMult: 1.0,
-    dmgMult: 1.0,
-    densityMult: 1.0,
-    speedMult: 1.0,
-    fireRateMult: 1.0,
-    projSpeedMult: 1.0,
-    turretTurnRate: 6.5,
-    aimLeadFactor: 0.45,
-    dodgeChance: 0.35,
-    tacticalJumpChance: 0.12,
-    scoreMult: 1.0,
-    scrapMult: 1.0,
-    badgeText: 'HP 1.0x · IA Táctica · x1.0 Pts',
-    desc: 'Experiencia arcade equilibrada con flanqueo y puntería predictiva.',
+    hpMult: 1.08,
+    dmgMult: 1.08,
+    densityMult: 1.05,
+    speedMult: 1.04,
+    fireRateMult: 1.06,
+    projSpeedMult: 1.04,
+    turretTurnRate: 7.2,
+    aimLeadFactor: 0.55,
+    dodgeChance: 0.42,
+    tacticalJumpChance: 0.15,
+    scoreMult: 1.15,
+    scrapMult: 1.1,
+    badgeText: 'HP 1.08x · IA Táctica Avanzada · x1.15 Pts',
+    desc: 'Experiencia táctica desafiante con mayor agresividad y precisión enemiga.',
   },
   elite: {
     name: 'Élite',
-    hpMult: 1.32,
-    dmgMult: 1.28,
-    densityMult: 1.25,
-    speedMult: 1.15,
-    fireRateMult: 1.22,
-    projSpeedMult: 1.18,
-    turretTurnRate: 9.2,
-    aimLeadFactor: 0.82,
-    dodgeChance: 0.72,
-    tacticalJumpChance: 0.24,
-    scoreMult: 1.35,
-    scrapMult: 1.35,
-    badgeText: 'HP 1.32x · IA Letal + Evasión · x1.35 Pts',
-    desc: 'Tiro predictivo, evasión en eje Z, jefes furiosos y +35% puntos y chatarra.',
+    hpMult: 1.42,
+    dmgMult: 1.38,
+    densityMult: 1.3,
+    speedMult: 1.22,
+    fireRateMult: 1.32,
+    projSpeedMult: 1.24,
+    turretTurnRate: 10.5,
+    aimLeadFactor: 0.88,
+    dodgeChance: 0.8,
+    tacticalJumpChance: 0.28,
+    scoreMult: 1.55,
+    scrapMult: 1.45,
+    badgeText: 'HP 1.42x · IA Letal + Evasión Z · x1.55 Pts',
+    desc: 'Combate extremo: tiro predictivo letal, evasión en salto Z, jefes furiosos y recompensas máximas.',
   },
 };
 

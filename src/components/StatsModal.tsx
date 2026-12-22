@@ -116,30 +116,31 @@ export function StatsModal({ profile, onReplaceProfile, onClose }: StatsModalPro
   ];
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/80 p-4 overflow-y-auto">
-      <div className="bevel-panel w-full max-w-6xl p-5 sm:p-6 text-slate-100 my-auto">
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-4">
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#021218]/86 p-2 sm:p-4 overflow-hidden">
+      <div className="bastion-panel w-full max-w-6xl max-h-[92dvh] flex flex-col overflow-hidden text-cyan-50">
+        <div className="bastion-nameplate shrink-0 px-5 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <Award className="h-5 w-5 text-amber-400 shrink-0" />
-            <h2 className="font-pixel text-sm sm:text-base text-white">
+            <Award className="h-5 w-5 text-cyan-300 shrink-0" />
+            <h2 className="font-tactical font-bold uppercase tracking-[0.16em] text-base sm:text-lg text-white">
               Estadísticas y Trofeos
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="bevel-btn bg-slate-800 hover:bg-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-200 flex items-center gap-1.5 whitespace-nowrap shrink-0"
+            className="bevel-btn bg-[#072e3b] hover:bg-[#0b4355] px-3 py-1.5 text-xs font-semibold text-cyan-100 flex items-center gap-1.5 whitespace-nowrap shrink-0"
           >
             <X className="h-4 w-4" />
             Cerrar
           </button>
         </div>
 
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-6">
         {/* Section Tabs */}
         <div
           role="tablist"
           aria-label="Secciones de estadísticas"
-          className="mt-4 flex flex-wrap items-center gap-1.5 bg-[#0A0E15] border border-slate-800 p-1"
+          className="flex flex-wrap items-center gap-1.5 bg-[#0A0E15] border border-cyan-400/30 p-1"
         >
           <button
             type="button"
@@ -149,7 +150,7 @@ export function StatsModal({ profile, onReplaceProfile, onClose }: StatsModalPro
             className={`px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 flex items-center gap-2 ${
               activeTab === 'summary'
                 ? 'bg-amber-500 text-slate-950'
-                : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
+                : 'text-cyan-100/85 hover:bg-[#093645]/80 hover:text-white'
             }`}
           >
             <Cloud className="h-3.5 w-3.5" />
@@ -164,7 +165,7 @@ export function StatsModal({ profile, onReplaceProfile, onClose }: StatsModalPro
             className={`px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 flex items-center gap-2 ${
               activeTab === 'history'
                 ? 'bg-amber-500 text-slate-950'
-                : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
+                : 'text-cyan-100/85 hover:bg-[#093645]/80 hover:text-white'
             }`}
           >
             <Activity className="h-3.5 w-3.5" />
@@ -179,7 +180,7 @@ export function StatsModal({ profile, onReplaceProfile, onClose }: StatsModalPro
             className={`px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 flex items-center gap-2 ${
               activeTab === 'trophies'
                 ? 'bg-amber-500 text-slate-950'
-                : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
+                : 'text-cyan-100/85 hover:bg-[#093645]/80 hover:text-white'
             }`}
           >
             <Trophy className="h-3.5 w-3.5" />
@@ -196,7 +197,7 @@ export function StatsModal({ profile, onReplaceProfile, onClose }: StatsModalPro
             className={`px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 flex items-center gap-2 ${
               activeTab === 'achievements'
                 ? 'bg-amber-500 text-slate-950'
-                : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
+                : 'text-cyan-100/85 hover:bg-[#093645]/80 hover:text-white'
             }`}
           >
             <Shield className="h-3.5 w-3.5" />
@@ -220,7 +221,7 @@ export function StatsModal({ profile, onReplaceProfile, onClose }: StatsModalPro
                     className={`border px-4 py-3 flex flex-wrap items-center justify-between gap-3 ${
                       (profile.prestigeLevel ?? 0) > 0
                         ? 'border-amber-400 bg-amber-950/20 shadow-[0_0_16px_rgba(250,204,21,0.18)]'
-                        : 'border-slate-800 bg-[#0D121A]'
+                        : 'border-cyan-400/30 bg-[#05212b]/90'
                     }`}
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
@@ -229,7 +230,7 @@ export function StatsModal({ profile, onReplaceProfile, onClose }: StatsModalPro
                         <div className="text-xs font-bold text-white truncate">
                           Prestigio: {getPrestigeRankTitle(profile.prestigeLevel ?? 0)}
                         </div>
-                        <div className="text-[11px] text-slate-400">
+                        <div className="text-[11px] text-cyan-200/70">
                           {(profile.prestigeLevel ?? 0) > 0
                             ? `Bordes dorados activos · Nivel ★P${profile.prestigeLevel}`
                             : 'Lleva P1 al Nv 5/5 en el Garaje para ascender.'}
@@ -241,12 +242,12 @@ export function StatsModal({ profile, onReplaceProfile, onClose }: StatsModalPro
                     </span>
                   </div>
 
-                  <div className="border border-slate-800 bg-[#0D121A] px-4 py-3 flex items-center justify-between gap-3">
+                  <div className="border border-cyan-400/30 bg-[#05212b]/90 px-4 py-3 flex items-center justify-between gap-3">
                     <div className="min-w-0">
                       <div className="text-xs font-bold text-white">
                         Doctrinas de Comandante
                       </div>
-                      <div className="text-[11px] text-slate-400 font-tabular">
+                      <div className="text-[11px] text-cyan-200/70 font-tabular">
                         Invertidos: {spentDocPts}/{totalDocPts} pts ·{' '}
                         {docMods.totalRanks > 0
                           ? `+${docMods.bonusHp} HP · +${Math.round((docMods.scrapMult - 1) * 100)}% Ch.`
@@ -255,7 +256,7 @@ export function StatsModal({ profile, onReplaceProfile, onClose }: StatsModalPro
                     </div>
                     <span
                       className={`font-tabular text-xs font-bold whitespace-nowrap shrink-0 ${
-                        availDocPts > 0 ? 'text-emerald-300' : 'text-slate-300'
+                        availDocPts > 0 ? 'text-emerald-300' : 'text-cyan-100/85'
                       }`}
                     >
                       {availDocPts} disp.
@@ -268,8 +269,8 @@ export function StatsModal({ profile, onReplaceProfile, onClose }: StatsModalPro
             {/* Career Metrics */}
             <div className="mt-4 grid grid-cols-2 sm:grid-cols-3 gap-3">
               {statsList.map((s) => (
-                <div key={s.label} className="border border-slate-800 bg-[#0D121A] px-3.5 py-3">
-                  <div className="text-xs text-slate-400">{s.label}</div>
+                <div key={s.label} className="border border-cyan-400/30 bg-[#05212b]/90 px-3.5 py-3">
+                  <div className="text-xs text-cyan-200/70">{s.label}</div>
                   <div className="font-tabular text-xl font-bold text-white mt-0.5">
                     {s.value.toLocaleString('es-ES')}
                   </div>
@@ -278,24 +279,24 @@ export function StatsModal({ profile, onReplaceProfile, onClose }: StatsModalPro
             </div>
 
             {/* Chassis & Turret Mastery */}
-            <div className="mt-4 border border-slate-800 bg-[#0D121A] p-4 space-y-3">
+            <div className="mt-4 border border-cyan-400/30 bg-[#05212b]/90 p-4 space-y-3">
               <div className="flex items-center justify-between text-xs">
                 <span className="font-bold text-white">Maestría de Chasis y Torretas</span>
-                <span className="text-slate-400">Sube de nivel acumulando bajas en combate</span>
+                <span className="text-cyan-200/70">Sube de nivel acumulando bajas en combate</span>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
                 {(Object.keys(CHASSIS_SPECS) as ChassisType[]).map((chId) => {
                   const m = getMasteryRank(profile.mastery?.chassis?.[chId] ?? 0);
                   return (
-                    <div key={chId} className="border border-slate-800 bg-slate-950/70 p-2 space-y-1">
+                    <div key={chId} className="border border-cyan-400/30 bg-[#041d26]/82 p-2 space-y-1">
                       <div className="flex items-center justify-between text-[11px] font-bold">
-                        <span className="text-slate-200 truncate">{CHASSIS_SPECS[chId].name}</span>
+                        <span className="text-cyan-100 truncate">{CHASSIS_SPECS[chId].name}</span>
                         <span className="font-tabular text-amber-300">Nv.{m.level}</span>
                       </div>
-                      <div className="h-1.5 bg-slate-900 overflow-hidden">
+                      <div className="h-1.5 bg-[#05232e] overflow-hidden">
                         <div className="h-full bg-amber-400" style={{ width: `${m.progressPct}%` }} />
                       </div>
-                      <div className="text-[10px] font-tabular text-slate-400">
+                      <div className="text-[10px] font-tabular text-cyan-200/70">
                         {m.xp}{m.nextThreshold ? `/${m.nextThreshold}` : ' MAX'} bajas
                       </div>
                     </div>
@@ -304,15 +305,15 @@ export function StatsModal({ profile, onReplaceProfile, onClose }: StatsModalPro
                 {(Object.keys(TURRET_SPECS) as TurretType[]).map((tId) => {
                   const m = getMasteryRank(profile.mastery?.turrets?.[tId] ?? 0);
                   return (
-                    <div key={tId} className="border border-slate-800 bg-slate-950/70 p-2 space-y-1">
+                    <div key={tId} className="border border-cyan-400/30 bg-[#041d26]/82 p-2 space-y-1">
                       <div className="flex items-center justify-between text-[11px] font-bold">
-                        <span className="text-slate-200 truncate">{TURRET_SPECS[tId].name}</span>
+                        <span className="text-cyan-100 truncate">{TURRET_SPECS[tId].name}</span>
                         <span className="font-tabular text-sky-300">Nv.{m.level}</span>
                       </div>
-                      <div className="h-1.5 bg-slate-900 overflow-hidden">
+                      <div className="h-1.5 bg-[#05232e] overflow-hidden">
                         <div className="h-full bg-sky-400" style={{ width: `${m.progressPct}%` }} />
                       </div>
-                      <div className="text-[10px] font-tabular text-slate-400">
+                      <div className="text-[10px] font-tabular text-cyan-200/70">
                         {m.xp}{m.nextThreshold ? `/${m.nextThreshold}` : ' MAX'} bajas
                       </div>
                     </div>
@@ -322,21 +323,21 @@ export function StatsModal({ profile, onReplaceProfile, onClose }: StatsModalPro
             </div>
 
             {/* Cloud Profile Sync Section */}
-            <div className="mt-5 border border-slate-800 bg-[#0D121A] p-4 space-y-3">
+            <div className="mt-5 border border-cyan-400/30 bg-[#05212b]/90 p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-sm font-bold text-white">
                   <Cloud className="h-4 w-4 text-sky-400" />
                   <span>Sincronización de perfil en la nube</span>
                 </div>
                 {profile.syncCode && (
-                  <div className="flex items-center gap-2 text-xs text-slate-300">
+                  <div className="flex items-center gap-2 text-xs text-cyan-100/85">
                     <span>Código activo:</span>
                     <span className="font-tabular font-bold text-sky-300">{profile.syncCode}</span>
                     <button
                       type="button"
                       onClick={copyCode}
                       aria-label="Copiar código de sincronización"
-                      className="text-slate-400 hover:text-white p-1"
+                      className="text-cyan-200/70 hover:text-white p-1"
                     >
                       <Copy className="h-3.5 w-3.5" />
                     </button>
@@ -344,7 +345,7 @@ export function StatsModal({ profile, onReplaceProfile, onClose }: StatsModalPro
                 )}
               </div>
 
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-cyan-200/70">
                 Guarda tu progreso (chatarra, mejoras, skins, logros, trofeos de guerra y controles)
                 en la nube y usa tu código único para sincronizarlo desde otro dispositivo.
               </p>
@@ -365,14 +366,14 @@ export function StatsModal({ profile, onReplaceProfile, onClose }: StatsModalPro
                   placeholder="IB16-XXXX-XXXX"
                   value={importCode}
                   onChange={(e) => setImportCode(e.target.value.toUpperCase())}
-                  className="border border-slate-700 bg-slate-950 px-3 py-2 font-tabular text-xs text-white w-44 focus:border-sky-400 focus:outline-none"
+                  className="border border-cyan-400/40 bg-[#041d26] px-3 py-2 font-tabular text-xs text-white w-44 focus:border-cyan-300 focus:outline-none"
                 />
 
                 <button
                   type="button"
                   disabled={busy}
                   onClick={handlePull}
-                  className="bevel-btn bg-slate-800 hover:bg-slate-700 text-slate-100 px-3.5 py-2 text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 disabled:opacity-50"
+                  className="bevel-btn bg-[#072e3b] hover:bg-[#0b4355] text-cyan-50 px-3.5 py-2 text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 disabled:opacity-50"
                 >
                   <Download className="h-3.5 w-3.5" />
                   Descargar Perfil
@@ -387,7 +388,7 @@ export function StatsModal({ profile, onReplaceProfile, onClose }: StatsModalPro
 
         {activeTab === 'history' && (
           <div className="mt-5 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-cyan-200/70">
               <span>Comparativa de récords por modo y últimas 8 partidas con su mapa de calor.</span>
               <span className="font-tabular text-sky-300 font-semibold">{matchHistory.length} / 8 registros</span>
             </div>
@@ -415,23 +416,23 @@ export function StatsModal({ profile, onReplaceProfile, onClose }: StatsModalPro
                 modeBuckets.set(entry.mode, cur);
               }
               return (
-                <div className="border border-slate-800 bg-[#0D121A] p-3.5 space-y-2.5">
+                <div className="border border-cyan-400/30 bg-[#05212b]/90 p-3.5 space-y-2.5">
                   <div className="text-xs font-bold text-amber-300">Récords por Modo</div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
                     {Array.from(modeBuckets.entries()).map(([mKey, st]) => {
                       const avgAcc = st.fired > 0 ? Math.round((st.hits / st.fired) * 100) : 0;
                       const label = MODE_LABELS[mKey as keyof typeof MODE_LABELS] ?? mKey;
                       return (
-                        <div key={mKey} className="border border-slate-800/90 bg-slate-950/70 p-2.5 space-y-1">
+                        <div key={mKey} className="border border-cyan-400/30 bg-[#041d26]/82 p-2.5 space-y-1">
                           <div className="flex items-center justify-between gap-2 text-xs">
                             <span className="font-bold text-white truncate">{label}</span>
-                            <span className="font-tabular text-[10px] text-slate-400">{st.runs} part.</span>
+                            <span className="font-tabular text-[10px] text-cyan-200/70">{st.runs} part.</span>
                           </div>
                           <div className="flex items-center justify-between text-[11px] font-tabular">
                             <span className="text-amber-300 font-bold">Récord: {st.bestScore.toLocaleString('es-ES')}</span>
                             <span className="text-sky-300">Sec. {st.maxSector}</span>
                           </div>
-                          <div className="flex items-center justify-between text-[10px] font-tabular text-slate-400">
+                          <div className="flex items-center justify-between text-[10px] font-tabular text-cyan-200/70">
                             <span>Bajas: {st.totalKills}</span>
                             <span>Precisión media: {avgAcc}%</span>
                           </div>
@@ -444,7 +445,7 @@ export function StatsModal({ profile, onReplaceProfile, onClose }: StatsModalPro
             })()}
 
             {matchHistory.length === 0 ? (
-              <div className="border border-slate-800 bg-[#0D121A] p-8 text-center text-xs text-slate-400">
+              <div className="border border-cyan-400/30 bg-[#05212b]/90 p-8 text-center text-xs text-cyan-200/70">
                 Aún no hay partidas registradas. Completa una misión en Campaña, Conquista, Supervivencia u otros modos para consultar aquí su mapa de calor.
               </div>
             ) : (
@@ -457,14 +458,14 @@ export function StatsModal({ profile, onReplaceProfile, onClose }: StatsModalPro
                   return (
                     <div
                       key={entry.id}
-                      className="border border-slate-800 bg-[#0D121A] p-3.5 flex flex-col gap-2.5"
+                      className="border border-cyan-400/30 bg-[#05212b]/90 p-3.5 flex flex-col gap-2.5"
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
                           <div className="text-xs font-bold text-white truncate">
                             {MODE_LABELS[entry.mode] ?? entry.mode}
                           </div>
-                          <div className="text-[11px] text-slate-400 font-tabular">
+                          <div className="text-[11px] text-cyan-200/70 font-tabular">
                             Sector {entry.sector} · {DIFFICULTY_META[entry.difficulty]?.name ?? entry.difficulty} ·{' '}
                             {formatTrophyDate(entry.playedAt)}
                           </div>
@@ -474,17 +475,17 @@ export function StatsModal({ profile, onReplaceProfile, onClose }: StatsModalPro
                         </span>
                       </div>
 
-                      <div className="grid grid-cols-3 gap-2 border-t border-slate-800/80 pt-2 text-[11px] font-tabular">
+                      <div className="grid grid-cols-3 gap-2 border-t border-cyan-400/25 pt-2 text-[11px] font-tabular">
                         <div>
-                          <span className="text-slate-400">Bajas: </span>
+                          <span className="text-cyan-200/70">Bajas: </span>
                           <span className="text-white font-bold">{entry.kills}</span>
                         </div>
                         <div>
-                          <span className="text-slate-400">Precisión: </span>
+                          <span className="text-cyan-200/70">Precisión: </span>
                           <span className="text-sky-300 font-bold">{acc}%</span>
                         </div>
                         <div>
-                          <span className="text-slate-400">Chatarra: </span>
+                          <span className="text-cyan-200/70">Chatarra: </span>
                           <span className="text-emerald-300 font-bold">+{entry.scrapEarned}</span>
                         </div>
                       </div>
@@ -508,14 +509,14 @@ export function StatsModal({ profile, onReplaceProfile, onClose }: StatsModalPro
         {activeTab === 'trophies' && (
           <div className="mt-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="text-xs text-slate-300">
+              <div className="text-xs text-cyan-100/85">
                 Los Acorazados Jefe aparecen cada 3 sectores en Campaña y Co-op. Al destruirlos,
                 su modelo pixelado queda registrado en tu galería.
               </div>
               <button
                 type="button"
                 onClick={() => setSpinModels((s) => !s)}
-                className="bevel-btn bg-slate-800 hover:bg-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-200 flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                className="bevel-btn bg-[#072e3b] hover:bg-[#0b4355] px-3 py-1.5 text-xs font-semibold text-cyan-100 flex items-center gap-1.5 whitespace-nowrap shrink-0"
               >
                 <RotateCw className="h-3.5 w-3.5 text-amber-400" />
                 {spinModels ? 'Pausar rotación' : 'Rotar modelos'}
@@ -533,8 +534,8 @@ export function StatsModal({ profile, onReplaceProfile, onClose }: StatsModalPro
                     key={def.id}
                     className={`border p-4 flex flex-col sm:flex-row gap-4 ${
                       unlocked
-                        ? 'border-amber-500/50 bg-[#0D121A]'
-                        : 'border-slate-800 bg-[#0A0E15] opacity-85'
+                        ? 'border-amber-500/50 bg-[#05212b]/90'
+                        : 'border-cyan-400/30 bg-[#0A0E15] opacity-85'
                     }`}
                   >
                     <div className="w-full sm:w-44 shrink-0">
@@ -553,7 +554,7 @@ export function StatsModal({ profile, onReplaceProfile, onClose }: StatsModalPro
                           {unlocked ? def.title : `Objetivo ${def.codeName}`}
                         </h3>
 
-                        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-400 font-tabular">
+                        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-cyan-200/70 font-tabular">
                           <span>{record?.bossName ?? def.codeName}</span>
                           <span aria-hidden="true">·</span>
                           <span>Sector {record ? record.sector : def.minSector}</span>
@@ -567,16 +568,16 @@ export function StatsModal({ profile, onReplaceProfile, onClose }: StatsModalPro
                           )}
                         </div>
 
-                        <p className="mt-2.5 text-xs leading-relaxed text-slate-300">
+                        <p className="mt-2.5 text-xs leading-relaxed text-cyan-100/85">
                           {unlocked
                             ? def.encounterSummary
                             : `Archivo bloqueado. Derrota al Acorazado del Sector ${def.minSector} en Campaña o Co-op para desbloquear su trofeo y registro de combate.`}
                         </p>
                       </div>
 
-                      <div className="border-t border-slate-800/80 pt-2 text-xs space-y-1">
-                        <div className="text-slate-400">
-                          Armamento: <span className="text-slate-200">{def.armamentNote}</span>
+                      <div className="border-t border-cyan-400/25 pt-2 text-xs space-y-1">
+                        <div className="text-cyan-200/70">
+                          Armamento: <span className="text-cyan-100">{def.armamentNote}</span>
                         </div>
                         <div className="font-tabular flex flex-wrap items-center gap-x-2 text-xs">
                           {record ? (
@@ -586,7 +587,7 @@ export function StatsModal({ profile, onReplaceProfile, onClose }: StatsModalPro
                               </span>
                               {record.defeatCount > 1 && (
                                 <>
-                                  <span aria-hidden="true" className="text-slate-600">
+                                  <span aria-hidden="true" className="text-cyan-200/35">
                                     ·
                                   </span>
                                   <span className="text-amber-300">
@@ -596,7 +597,7 @@ export function StatsModal({ profile, onReplaceProfile, onClose }: StatsModalPro
                               )}
                             </>
                           ) : (
-                            <span className="text-slate-500">Pendiente de captura</span>
+                            <span className="text-cyan-200/50">Pendiente de captura</span>
                           )}
                         </div>
                       </div>
@@ -610,7 +611,7 @@ export function StatsModal({ profile, onReplaceProfile, onClose }: StatsModalPro
 
         {activeTab === 'achievements' && (
           <div className="mt-5">
-            <div className="flex items-center justify-between text-xs text-slate-400 mb-3">
+            <div className="flex items-center justify-between text-xs text-cyan-200/70 mb-3">
               <span>Logros de combate</span>
               <span className="font-tabular text-amber-400 font-bold">
                 {profile.unlockedAchievements.length} / {ACHIEVEMENTS.length} desbloqueados
@@ -630,7 +631,7 @@ export function StatsModal({ profile, onReplaceProfile, onClose }: StatsModalPro
                     className={`px-3.5 py-3 flex items-start justify-between gap-3 ${
                       unlocked
                         ? 'achievement-card-unlocked'
-                        : 'achievement-card-locked border border-slate-800 bg-[#0D121A] opacity-75'
+                        : 'achievement-card-locked border border-cyan-400/30 bg-[#05212b]/90 opacity-75'
                     }`}
                   >
                     <div className="flex items-start gap-3 min-w-0">
@@ -638,7 +639,7 @@ export function StatsModal({ profile, onReplaceProfile, onClose }: StatsModalPro
                         className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center border ${
                           unlocked
                             ? 'border-amber-400/70 bg-amber-500/15 text-amber-300 shadow-[inset_0_1px_0_rgba(254,240,138,0.25)]'
-                            : 'border-slate-700/80 bg-slate-900/90 text-slate-500'
+                            : 'border-cyan-400/40 bg-[#062834]/92 text-cyan-200/50'
                         }`}
                       >
                         {unlocked ? (
@@ -650,7 +651,7 @@ export function StatsModal({ profile, onReplaceProfile, onClose }: StatsModalPro
 
                       <div className="min-w-0">
                         <div className="text-xs font-bold text-white flex flex-wrap items-center gap-x-2">
-                          <span className={unlocked ? 'text-amber-100' : 'text-slate-200'}>
+                          <span className={unlocked ? 'text-amber-100' : 'text-cyan-100'}>
                             {ach.title}
                           </span>
                           {rewardSkin && (
@@ -659,12 +660,12 @@ export function StatsModal({ profile, onReplaceProfile, onClose }: StatsModalPro
                             </span>
                           )}
                         </div>
-                        <div className="text-xs text-slate-400 mt-0.5">{ach.description}</div>
+                        <div className="text-xs text-cyan-200/70 mt-0.5">{ach.description}</div>
                       </div>
                     </div>
                     <span
                       className={`text-[11px] font-semibold whitespace-nowrap shrink-0 ${
-                        unlocked ? 'text-amber-300' : 'text-slate-500'
+                        unlocked ? 'text-amber-300' : 'text-cyan-200/50'
                       }`}
                     >
                       {unlocked ? 'Completado' : 'Bloqueado'}
@@ -675,6 +676,7 @@ export function StatsModal({ profile, onReplaceProfile, onClose }: StatsModalPro
             </div>
           </div>
         )}
+        </div>
       </div>
 
       {selectedMatch && (

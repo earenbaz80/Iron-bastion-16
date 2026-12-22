@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import {
   Bot,
+  Box,
+  Camera,
   Crosshair,
   Eye,
   Gamepad2,
@@ -17,6 +19,7 @@ import {
   User,
   Vibrate,
   Volume2,
+  Wind,
   X,
 } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
@@ -30,10 +33,12 @@ import {
   SECONDARY_WEAPONS,
 } from '../data/constants';
 import {
+  CameraPreset3D,
   CrosshairStyle,
   HudCornerPosition,
   HudLayoutPreset,
   HudSettings,
+  Quality3D,
   SecondaryWeaponKind,
   UserProfile,
 } from '../types/game';
@@ -67,12 +72,12 @@ function ToggleRow({
   accentClass = 'bg-amber-500/20 border-amber-400 text-amber-300',
 }: ToggleRowProps) {
   return (
-    <div className="border border-slate-800 bg-[#0D121A] px-3.5 py-3 flex items-center justify-between gap-4">
+    <div className="border border-cyan-400/30 bg-[#05212b]/90 px-3.5 py-3 flex items-center justify-between gap-4">
       <div className="flex items-start gap-3 min-w-0">
         <div className="mt-0.5 shrink-0">{icon}</div>
         <div className="min-w-0">
           <div className="text-xs font-bold text-white">{title}</div>
-          <div className="text-[11px] text-slate-400 mt-0.5 leading-snug">{description}</div>
+          <div className="text-[11px] text-cyan-200/70 mt-0.5 leading-snug">{description}</div>
         </div>
       </div>
       <button
@@ -83,7 +88,7 @@ function ToggleRow({
         className={`bevel-btn px-3 py-1.5 text-xs font-bold whitespace-nowrap shrink-0 min-w-[92px] transition-colors ${
           enabled
             ? accentClass
-            : 'bg-slate-900 border-slate-700 text-slate-400 hover:bg-slate-800 hover:text-slate-200'
+            : 'bg-[#05232e] border-cyan-400/40 text-cyan-200/70 hover:bg-[#093645] hover:text-cyan-100'
         }`}
       >
         {enabled ? 'Activado' : 'Desactivado'}
@@ -153,15 +158,20 @@ export function SettingsModal({
     hapticsEngine.uiTap();
     soundEngine.unlock();
     soundEngine.setSettings(true, true, 0.85, 0.75, 0.85);
+    soundEngine.setAmbientEnabled(true);
     onUpdateProfile((prev) => ({
       ...prev,
       musicEnabled: true,
       sfxEnabled: true,
+      ambientAudioEnabled: true,
       masterVolume: 0.85,
       musicVolume: 0.75,
       sfxVolume: 0.85,
       crtEnabled: false,
       postFxEnabled: true,
+      graphics3DQuality: 'high',
+      camera3DPreset: 'tactical',
+      laserSight3D: true,
       colorblindMode: false,
       autoAimEnabled: false,
       jukeboxTrack: 'auto',
@@ -182,20 +192,20 @@ export function SettingsModal({
   };
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/80 p-4 overflow-y-auto">
-      <div className="bevel-panel w-full max-w-3xl p-5 sm:p-6 text-slate-100 my-auto space-y-5">
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#021218]/86 p-2 sm:p-4 overflow-hidden">
+      <div className="bastion-panel w-full max-w-3xl max-h-[92dvh] flex flex-col overflow-hidden text-cyan-50">
         {/* Header */}
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-4">
+        <div className="bastion-nameplate shrink-0 px-5 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <Settings className="h-5 w-5 text-amber-400 shrink-0" />
-            <h2 className="font-pixel text-sm sm:text-base text-white">Configuración</h2>
+            <Settings className="h-5 w-5 text-cyan-300 shrink-0" />
+            <h2 className="font-tactical font-bold uppercase tracking-[0.16em] text-base sm:text-lg text-white">Configuración</h2>
           </div>
           <div className="flex items-center gap-2">
             {activeTab === 'general' && (
               <button
                 type="button"
                 onClick={handleResetDefaults}
-                className="bevel-btn bg-slate-900 hover:bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-300 flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                className="bevel-btn bg-[#05232e] hover:bg-[#093645] px-3 py-1.5 text-xs font-semibold text-cyan-100/85 flex items-center gap-1.5 whitespace-nowrap shrink-0"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 Restaurar
@@ -205,7 +215,7 @@ export function SettingsModal({
               <button
                 type="button"
                 onClick={handleResetHudOnly}
-                className="bevel-btn bg-slate-900 hover:bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-300 flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                className="bevel-btn bg-[#05232e] hover:bg-[#093645] px-3 py-1.5 text-xs font-semibold text-cyan-100/85 flex items-center gap-1.5 whitespace-nowrap shrink-0"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 Restaurar HUD
@@ -214,7 +224,7 @@ export function SettingsModal({
             <button
               type="button"
               onClick={onClose}
-              className="bevel-btn bg-slate-800 hover:bg-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-200 flex items-center gap-1.5 whitespace-nowrap shrink-0"
+              className="bevel-btn bg-[#072e3b] hover:bg-[#0b4355] px-3 py-1.5 text-xs font-semibold text-cyan-100 flex items-center gap-1.5 whitespace-nowrap shrink-0"
             >
               <X className="h-4 w-4" />
               Cerrar
@@ -222,6 +232,7 @@ export function SettingsModal({
           </div>
         </div>
 
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-6 space-y-5">
         {/* Settings Tabs */}
         <div className="flex flex-wrap gap-2" role="tablist" aria-label="Secciones de configuración">
           <button
@@ -234,8 +245,8 @@ export function SettingsModal({
             }}
             className={`bevel-btn px-4 py-2 text-xs font-semibold flex items-center gap-2 whitespace-nowrap shrink-0 ${
               activeTab === 'general'
-                ? 'bg-amber-500 text-slate-950 border-amber-300'
-                : 'bg-slate-900 text-slate-300 hover:bg-slate-800'
+                ? 'bg-cyan-400/22 text-white border-cyan-300 shadow-[0_0_14px_rgba(34,211,238,0.28)]'
+                : 'bg-[#05232e] text-cyan-100/85 hover:bg-[#093645]'
             }`}
           >
             <Sliders className="h-3.5 w-3.5" />
@@ -252,8 +263,8 @@ export function SettingsModal({
             }}
             className={`bevel-btn px-4 py-2 text-xs font-semibold flex items-center gap-2 whitespace-nowrap shrink-0 ${
               activeTab === 'hud'
-                ? 'bg-amber-500 text-slate-950 border-amber-300'
-                : 'bg-slate-900 text-slate-300 hover:bg-slate-800'
+                ? 'bg-cyan-400/22 text-white border-cyan-300 shadow-[0_0_14px_rgba(34,211,238,0.28)]'
+                : 'bg-[#05232e] text-cyan-100/85 hover:bg-[#093645]'
             }`}
           >
             <LayoutGrid className="h-3.5 w-3.5" />
@@ -270,8 +281,8 @@ export function SettingsModal({
             }}
             className={`bevel-btn px-4 py-2 text-xs font-semibold flex items-center gap-2 whitespace-nowrap shrink-0 ${
               activeTab === 'controls'
-                ? 'bg-amber-500 text-slate-950 border-amber-300'
-                : 'bg-slate-900 text-slate-300 hover:bg-slate-800'
+                ? 'bg-cyan-400/22 text-white border-cyan-300 shadow-[0_0_14px_rgba(34,211,238,0.28)]'
+                : 'bg-[#05232e] text-cyan-100/85 hover:bg-[#093645]'
             }`}
           >
             <Gamepad2 className="h-3.5 w-3.5" />
@@ -286,7 +297,7 @@ export function SettingsModal({
             {/* Live Interactive HUD Preview */}
             <section className="space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-cyan-200/70">
                   Vista previa en tiempo real
                 </h3>
                 <span className="text-[11px] font-tabular text-amber-300">
@@ -297,31 +308,31 @@ export function SettingsModal({
                 </span>
               </div>
 
-              <div className="border-2 border-slate-800 bg-[#070B12] p-2.5 space-y-2">
+              <div className="border-2 border-cyan-400/30 bg-[#070B12] p-2.5 space-y-2">
                 {/* Simulated Top Bar */}
                 <div
-                  className={`border border-slate-700/80 bg-[#0E1420] px-2.5 flex items-center justify-between text-[10px] transition-opacity ${
+                  className={`border border-cyan-400/40 bg-[#0E1420] px-2.5 flex items-center justify-between text-[10px] transition-opacity ${
                     hud.compactTopBar ? 'py-1' : 'py-1.5'
                   } ${hudOpacityClass}`}
                 >
                   <div className="flex items-center gap-2">
                     <span className="font-pixel text-[9px] text-amber-400">IRON BASTION 16</span>
                     {!hud.compactTopBar && (
-                      <span className="text-slate-400 font-tabular hidden sm:inline">
+                      <span className="text-cyan-200/70 font-tabular hidden sm:inline">
                         · Sec 4 · Fundición
                       </span>
                     )}
                   </div>
                   <div className="flex items-center gap-2 font-tabular">
                     <span className="text-amber-300 font-bold">2.450 pts</span>
-                    <span className="border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-slate-300">
+                    <span className="border border-cyan-400/40 bg-[#05232e] px-1.5 py-0.5 text-cyan-100/85">
                       Pausa
                     </span>
                   </div>
                 </div>
 
                 {/* Simulated Arena with 4 Corner Slots */}
-                <div className="relative h-40 sm:h-44 border border-slate-800 bg-[#090F17] overflow-hidden p-2">
+                <div className="relative h-40 sm:h-44 border border-cyan-400/30 bg-[#090F17] overflow-hidden p-2">
                   {/* Subtle tactical grid background */}
                   <div
                     aria-hidden="true"
@@ -365,7 +376,7 @@ export function SettingsModal({
                       className={`absolute flex gap-1.5 ${corner.cls} ${hudOpacityClass}`}
                     >
                       {hud.showRadar && hud.radarPosition === corner.pos && (
-                        <div className="border border-emerald-500/60 bg-[#06110D] px-2 py-1.5 w-20 shadow-[0_2px_0_#05070A]">
+                        <div className="border border-emerald-500/60 bg-[#06110D] px-2 py-1.5 w-20 shadow-[0_2px_12px_rgba(0,0,0,0.45)]">
                           <div className="flex items-center justify-between font-pixel text-[7px] text-emerald-300 mb-1">
                             <span>RADAR</span>
                             <span className="text-red-400">1/4</span>
@@ -378,9 +389,9 @@ export function SettingsModal({
                         </div>
                       )}
                       {hud.showKillFeed && hud.killFeedPosition === corner.pos && (
-                        <div className="border border-slate-700 bg-[#090C11] px-2 py-1 text-[8px] font-pixel text-slate-200 whitespace-nowrap shadow-[0_2px_0_#05070A]">
+                        <div className="border border-cyan-400/40 bg-[#041d26] px-2 py-1 text-[8px] font-pixel text-cyan-100 whitespace-nowrap shadow-[0_2px_12px_rgba(0,0,0,0.45)]">
                           <span className="text-amber-300">P1</span>
-                          <span className="text-slate-500 mx-1">▸</span>
+                          <span className="text-cyan-200/50 mx-1">▸</span>
                           <span className="text-red-400">BOT</span>
                         </div>
                       )}
@@ -393,14 +404,14 @@ export function SettingsModal({
                   <div
                     className={`grid grid-cols-2 sm:grid-cols-4 gap-1.5 transition-opacity ${hudOpacityClass}`}
                   >
-                    <div className="border border-slate-800 bg-[#10151E] px-2 py-1">
+                    <div className="border border-cyan-400/30 bg-[#10151E] px-2 py-1">
                       <div className="flex justify-between text-[9px] font-tabular">
                         <span className="font-bold text-amber-400">P1 · PILOTO</span>
-                        <span className="text-slate-300">HP 115</span>
+                        <span className="text-cyan-100/85">HP 115</span>
                       </div>
                       <div className="h-1 bg-amber-400 mt-1 w-4/5" />
                     </div>
-                    <div className="border border-slate-800/60 bg-[#10151E]/60 px-2 py-1 text-[9px] text-slate-500 hidden sm:block">
+                    <div className="border border-cyan-400/20 bg-[#10151E]/60 px-2 py-1 text-[9px] text-cyan-200/50 hidden sm:block">
                       Escuadrón Co-op
                     </div>
                   </div>
@@ -410,10 +421,10 @@ export function SettingsModal({
 
             {/* Opacity Control */}
             <section className="space-y-2.5">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-cyan-200/70">
                 Opacidad de los Elementos
               </h3>
-              <div className="border border-slate-800 bg-[#0D121A] p-3.5 space-y-3">
+              <div className="border border-cyan-400/30 bg-[#05212b]/90 p-3.5 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2 text-xs font-bold text-white">
                     <Eye className="h-4 w-4 text-sky-400" />
@@ -435,10 +446,10 @@ export function SettingsModal({
                     const nextOpacity = Number(e.target.value) / 100;
                     updateHud({ opacity: nextOpacity }, false);
                   }}
-                  className="w-full h-1.5 bg-slate-800 accent-sky-400 cursor-pointer"
+                  className="w-full h-1.5 bg-[#072e3b] accent-sky-400 cursor-pointer"
                 />
 
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-cyan-200/70">
                   <span>Más transparente (25% · máxima visibilidad de arena)</span>
                   <div className="flex items-center gap-1.5">
                     {[40, 65, 85, 100].map((pct) => {
@@ -454,7 +465,7 @@ export function SettingsModal({
                           className={`bevel-btn px-2 py-0.5 text-[11px] font-tabular font-bold ${
                             active
                               ? 'bg-sky-500/25 border-sky-400 text-sky-200'
-                              : 'bg-slate-900 border-slate-700 text-slate-300 hover:bg-slate-800'
+                              : 'bg-[#05232e] border-cyan-400/40 text-cyan-100/85 hover:bg-[#093645]'
                           }`}
                         >
                           {pct}%
@@ -468,7 +479,7 @@ export function SettingsModal({
 
             {/* Layout Presets */}
             <section className="space-y-2.5">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-cyan-200/70">
                 Disposición Predefinida
               </h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -483,7 +494,7 @@ export function SettingsModal({
                       className={`bevel-btn p-3 text-left transition-colors ${
                         active
                           ? 'bg-amber-500/15 border-amber-400 text-white'
-                          : 'bg-[#0D121A] border-slate-800 hover:bg-slate-900 text-slate-300'
+                          : 'bg-[#05212b]/90 border-cyan-400/30 hover:bg-[#05232e] text-cyan-100/85'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
@@ -494,7 +505,7 @@ export function SettingsModal({
                           </span>
                         )}
                       </div>
-                      <div className="text-[11px] text-slate-400 mt-1 leading-snug">
+                      <div className="text-[11px] text-cyan-200/70 mt-1 leading-snug">
                         {preset.desc}
                       </div>
                     </button>
@@ -505,19 +516,19 @@ export function SettingsModal({
 
             {/* Corner Placement & Element Visibility */}
             <section className="space-y-2.5">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-cyan-200/70">
                 Ubicación por Elemento y Visibilidad
               </h3>
 
               <div className="space-y-2">
                 {/* Radar Táctico */}
-                <div className="border border-slate-800 bg-[#0D121A] p-3.5 space-y-2.5">
+                <div className="border border-cyan-400/30 bg-[#05212b]/90 p-3.5 space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <Radar className="h-4 w-4 text-emerald-400 shrink-0" />
                       <div>
                         <div className="text-xs font-bold text-white">Radar Táctico</div>
-                        <div className="text-[11px] text-slate-400">
+                        <div className="text-[11px] text-cyan-200/70">
                           Esquina de pantalla donde se muestra el radar en batalla.
                         </div>
                       </div>
@@ -533,7 +544,7 @@ export function SettingsModal({
                       className={`bevel-btn px-3 py-1 text-xs font-bold min-w-[92px] ${
                         hud.showRadar
                           ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300'
-                          : 'bg-slate-900 border-slate-700 text-slate-400 hover:bg-slate-800'
+                          : 'bg-[#05232e] border-cyan-400/40 text-cyan-200/70 hover:bg-[#093645]'
                       }`}
                     >
                       {hud.showRadar ? 'Visible' : 'Oculto'}
@@ -561,10 +572,10 @@ export function SettingsModal({
                           }}
                           className={`bevel-btn px-2 py-1.5 text-[11px] font-semibold transition-colors ${
                             !hud.showRadar
-                              ? 'bg-slate-950 border-slate-800 text-slate-600 cursor-not-allowed'
+                              ? 'bg-[#041d26] border-cyan-400/30 text-cyan-200/35 cursor-not-allowed'
                               : active
                                 ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200'
-                                : 'bg-slate-900 border-slate-700 text-slate-300 hover:bg-slate-800'
+                                : 'bg-[#05232e] border-cyan-400/40 text-cyan-100/85 hover:bg-[#093645]'
                           }`}
                         >
                           {pos.label}
@@ -575,13 +586,13 @@ export function SettingsModal({
                 </div>
 
                 {/* Registro de Bajas */}
-                <div className="border border-slate-800 bg-[#0D121A] p-3.5 space-y-2.5">
+                <div className="border border-cyan-400/30 bg-[#05212b]/90 p-3.5 space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <Swords className="h-4 w-4 text-rose-400 shrink-0" />
                       <div>
                         <div className="text-xs font-bold text-white">Registro de Bajas (Kill Feed)</div>
-                        <div className="text-[11px] text-slate-400">
+                        <div className="text-[11px] text-cyan-200/70">
                           Esquina de notificaciones de eliminaciones y derribos.
                         </div>
                       </div>
@@ -597,7 +608,7 @@ export function SettingsModal({
                       className={`bevel-btn px-3 py-1 text-xs font-bold min-w-[92px] ${
                         hud.showKillFeed
                           ? 'bg-amber-500/20 border-amber-400 text-amber-300'
-                          : 'bg-slate-900 border-slate-700 text-slate-400 hover:bg-slate-800'
+                          : 'bg-[#05232e] border-cyan-400/40 text-cyan-200/70 hover:bg-[#093645]'
                       }`}
                     >
                       {hud.showKillFeed ? 'Visible' : 'Oculto'}
@@ -625,10 +636,10 @@ export function SettingsModal({
                           }}
                           className={`bevel-btn px-2 py-1.5 text-[11px] font-semibold transition-colors ${
                             !hud.showKillFeed
-                              ? 'bg-slate-950 border-slate-800 text-slate-600 cursor-not-allowed'
+                              ? 'bg-[#041d26] border-cyan-400/30 text-cyan-200/35 cursor-not-allowed'
                               : active
                                 ? 'bg-amber-500/20 border-amber-400 text-amber-200'
-                                : 'bg-slate-900 border-slate-700 text-slate-300 hover:bg-slate-800'
+                                : 'bg-[#05232e] border-cyan-400/40 text-cyan-100/85 hover:bg-[#093645]'
                           }`}
                         >
                           {pos.label}
@@ -665,10 +676,10 @@ export function SettingsModal({
 
             {/* Mobile Touch Controls Scale & Opacity */}
             <section className="space-y-2.5">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-cyan-200/70">
                 Controles Táctiles (Teléfono)
               </h3>
-              <div className="border border-slate-800 bg-[#0D121A] p-3.5 space-y-4">
+              <div className="border border-cyan-400/30 bg-[#05212b]/90 p-3.5 space-y-4">
                 <div className="space-y-2">
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-bold text-white">Tamaño de joysticks y botones</span>
@@ -686,7 +697,7 @@ export function SettingsModal({
                     onChange={(e) => {
                       updateHud({ touchScale: Number(e.target.value) / 100 }, false);
                     }}
-                    className="w-full h-1.5 bg-slate-800 accent-amber-400 cursor-pointer"
+                    className="w-full h-1.5 bg-[#072e3b] accent-cyan-400 cursor-pointer"
                   />
                   <div className="flex flex-wrap gap-1.5">
                     {[80, 95, 100, 115, 125].map((pct) => (
@@ -700,7 +711,7 @@ export function SettingsModal({
                         className={`bevel-btn px-2 py-0.5 text-[11px] font-tabular font-bold ${
                           Math.round((hud.touchScale ?? 1) * 100) === pct
                             ? 'bg-amber-500/25 border-amber-400 text-amber-200'
-                            : 'bg-slate-900 border-slate-700 text-slate-300 hover:bg-slate-800'
+                            : 'bg-[#05232e] border-cyan-400/40 text-cyan-100/85 hover:bg-[#093645]'
                         }`}
                       >
                         {pct}%
@@ -709,7 +720,7 @@ export function SettingsModal({
                   </div>
                 </div>
 
-                <div className="space-y-2 pt-3 border-t border-slate-800/80">
+                <div className="space-y-2 pt-3 border-t border-cyan-400/25">
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-bold text-white">Opacidad de controles táctiles</span>
                     <span className="font-tabular font-bold text-sky-300">
@@ -726,14 +737,14 @@ export function SettingsModal({
                     onChange={(e) => {
                       updateHud({ touchOpacity: Number(e.target.value) / 100 }, false);
                     }}
-                    className="w-full h-1.5 bg-slate-800 accent-sky-400 cursor-pointer"
+                    className="w-full h-1.5 bg-[#072e3b] accent-sky-400 cursor-pointer"
                   />
-                  <div className="text-[11px] text-slate-400">
+                  <div className="text-[11px] text-cyan-200/70">
                     En teléfono: doble toque o desliza hacia arriba sobre la arena para saltar (Eje Z). Pellizca el radar para ampliarlo o reducirlo.
                   </div>
                 </div>
 
-                <div className="pt-3 border-t border-slate-800/80">
+                <div className="pt-3 border-t border-cyan-400/25">
                   <ToggleRow
                     icon={<LayoutGrid className="h-4 w-4 text-emerald-400" />}
                     title="Modo zurdo (invertir controles táctiles)"
@@ -754,10 +765,10 @@ export function SettingsModal({
 
         {/* Profile & Pilots Section */}
         <section className="space-y-2.5">
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-cyan-200/70">
             Perfil y Pilotos
           </h3>
-          <div className="border border-slate-800 bg-[#0D121A] p-3.5 space-y-3">
+          <div className="border border-cyan-400/30 bg-[#05212b]/90 p-3.5 space-y-3">
             <div>
               <label
                 htmlFor="settings-p1-callsign"
@@ -767,7 +778,7 @@ export function SettingsModal({
                   <User className="h-3.5 w-3.5 text-amber-400" />
                   Nombre de perfil / Piloto principal (P1)
                 </span>
-                <span className="text-[11px] font-normal text-slate-400">
+                <span className="text-[11px] font-normal text-cyan-200/70">
                   Visible en escuadrón y ranking
                 </span>
               </label>
@@ -806,11 +817,11 @@ export function SettingsModal({
                     }));
                   }
                 }}
-                className="w-full border border-slate-700 bg-slate-950 px-3 py-1.5 font-tabular text-sm font-bold text-white focus:border-amber-400 focus:outline-none"
+                className="w-full border border-cyan-400/40 bg-[#041d26] px-3 py-1.5 font-tabular text-sm font-bold text-white focus:border-cyan-300 focus:outline-none"
               />
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1 border-t border-slate-800/80">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1 border-t border-cyan-400/25">
               {profile.players.slice(1).map((pl, offset) => {
                 const idx = offset + 1;
                 return (
@@ -850,7 +861,7 @@ export function SettingsModal({
                           }));
                         }
                       }}
-                      className="w-full border border-slate-700 bg-slate-950 px-2.5 py-1 font-tabular text-xs font-semibold text-white focus:border-amber-400 focus:outline-none"
+                      className="w-full border border-cyan-400/40 bg-[#041d26] px-2.5 py-1 font-tabular text-xs font-semibold text-white focus:border-cyan-300 focus:outline-none"
                     />
                   </div>
                 );
@@ -861,7 +872,7 @@ export function SettingsModal({
 
         {/* Audio Section */}
         <section className="space-y-2.5">
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-cyan-200/70">
             Audio y Sonido
           </h3>
           <div className="space-y-2">
@@ -896,11 +907,27 @@ export function SettingsModal({
                 });
               }}
             />
+            <ToggleRow
+              icon={<Wind className="h-4 w-4 text-emerald-400" />}
+              title="Audio Ambiental por Bioma"
+              description="Paisaje sonoro procedural (viento árido, oleaje, magma, ventisca) y rodaje de orugas."
+              enabled={profile.ambientAudioEnabled ?? true}
+              accentClass="bg-emerald-500/20 border-emerald-400 text-emerald-300"
+              onToggle={() => {
+                soundEngine.unlock();
+                hapticsEngine.uiTap();
+                onUpdateProfile((p) => {
+                  const next = !(p.ambientAudioEnabled ?? true);
+                  soundEngine.setAmbientEnabled(next);
+                  return { ...p, ambientAudioEnabled: next };
+                });
+              }}
+            />
 
-            <div className="border border-slate-800 bg-[#0D121A] px-3.5 py-3 grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="border border-cyan-400/30 bg-[#05212b]/90 px-3.5 py-3 grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div className="space-y-1">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="text-slate-300 font-semibold">Maestro</span>
+                  <span className="text-cyan-100/85 font-semibold">Maestro</span>
                   <span className="font-tabular text-amber-300">{masterPct}%</span>
                 </div>
                 <input
@@ -916,14 +943,14 @@ export function SettingsModal({
                     soundEngine.setVolumes({ master: vol });
                     onUpdateProfile((p) => ({ ...p, masterVolume: vol }));
                   }}
-                  className="w-full h-1.5 bg-slate-800 accent-amber-400 cursor-pointer"
+                  className="w-full h-1.5 bg-[#072e3b] accent-cyan-400 cursor-pointer"
                 />
               </div>
 
               <div className="space-y-1">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="text-slate-300 font-semibold">Vol. Música</span>
-                  <span className="font-tabular text-slate-300">{musicPct}%</span>
+                  <span className="text-cyan-100/85 font-semibold">Vol. Música</span>
+                  <span className="font-tabular text-cyan-100/85">{musicPct}%</span>
                 </div>
                 <input
                   type="range"
@@ -938,14 +965,14 @@ export function SettingsModal({
                     soundEngine.setVolumes({ music: vol });
                     onUpdateProfile((p) => ({ ...p, musicVolume: vol }));
                   }}
-                  className="w-full h-1.5 bg-slate-800 accent-amber-400 cursor-pointer"
+                  className="w-full h-1.5 bg-[#072e3b] accent-cyan-400 cursor-pointer"
                 />
               </div>
 
               <div className="space-y-1">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="text-slate-300 font-semibold">Vol. Efectos</span>
-                  <span className="font-tabular text-slate-300">{sfxPct}%</span>
+                  <span className="text-cyan-100/85 font-semibold">Vol. Efectos</span>
+                  <span className="font-tabular text-cyan-100/85">{sfxPct}%</span>
                 </div>
                 <input
                   type="range"
@@ -960,15 +987,15 @@ export function SettingsModal({
                     soundEngine.setVolumes({ sfx: vol });
                     onUpdateProfile((p) => ({ ...p, sfxVolume: vol }));
                   }}
-                  className="w-full h-1.5 bg-slate-800 accent-sky-400 cursor-pointer"
+                  className="w-full h-1.5 bg-[#072e3b] accent-sky-400 cursor-pointer"
                 />
               </div>
             </div>
 
-            <div className="pt-2 border-t border-slate-800/80 space-y-2">
+            <div className="pt-2 border-t border-cyan-400/25 space-y-2">
               <div className="flex items-center justify-between text-xs">
-                <span className="text-slate-300 font-semibold">Jukebox Chiptune</span>
-                <span className="text-[11px] text-slate-400">
+                <span className="text-cyan-100/85 font-semibold">Jukebox Chiptune</span>
+                <span className="text-[11px] text-cyan-200/70">
                   Pista de fondo (Auto cambia según combate)
                 </span>
               </div>
@@ -995,7 +1022,7 @@ export function SettingsModal({
                       className={`bevel-btn px-2.5 py-1.5 text-xs font-semibold transition-colors ${
                         active
                           ? 'bg-amber-500/20 border-amber-400 text-amber-200'
-                          : 'bg-slate-900 border-slate-700 text-slate-300 hover:bg-slate-800'
+                          : 'bg-[#05232e] border-cyan-400/40 text-cyan-100/85 hover:bg-[#093645]'
                       }`}
                     >
                       {track.label}
@@ -1009,10 +1036,105 @@ export function SettingsModal({
 
         {/* Display Section */}
         <section className="space-y-2.5">
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-            Pantalla y Gráficos 16-Bits
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-cyan-200/70">
+            Pantalla y Gráficos 3D / 16-Bits
           </h3>
           <div className="space-y-2">
+            {/* 3D Graphics Quality Selector */}
+            <div className="border border-cyan-400/30 bg-[#05212b]/90 p-3.5 space-y-2.5">
+              <div className="flex items-center gap-2">
+                <Box className="h-4 w-4 text-emerald-400 shrink-0" />
+                <div>
+                  <div className="text-xs font-bold text-white">Calidad Gráfica 3D (WebGL)</div>
+                  <div className="text-[11px] text-cyan-200/70">
+                    Controla resolución de sombras en tiempo real, densidad climática 3D, estelas y restos humeantes.
+                  </div>
+                </div>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                {(
+                  [
+                    { id: 'low', label: 'Baja', desc: 'Máximo FPS · sin sombras' },
+                    { id: 'medium', label: 'Media', desc: 'Sombras 1K · equilibrado' },
+                    { id: 'high', label: 'Alta', desc: 'Sombras 2K · detalle total' },
+                  ] as { id: Quality3D; label: string; desc: string }[]
+                ).map((q) => {
+                  const active = (profile.graphics3DQuality ?? 'high') === q.id;
+                  return (
+                    <button
+                      key={q.id}
+                      type="button"
+                      onClick={() => {
+                        hapticsEngine.uiTap();
+                        onUpdateProfile((p) => ({ ...p, graphics3DQuality: q.id }));
+                      }}
+                      className={`bevel-btn px-2.5 py-2 text-left transition-colors ${
+                        active
+                          ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200'
+                          : 'bg-[#05232e] border-cyan-400/40 text-cyan-100/85 hover:bg-[#093645]'
+                      }`}
+                    >
+                      <div className="text-xs font-bold">{q.label}</div>
+                      <div className="text-[10px] text-cyan-200/70">{q.desc}</div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* 3D Camera Preset Selector */}
+            <div className="border border-cyan-400/30 bg-[#05212b]/90 p-3.5 space-y-2.5">
+              <div className="flex items-center gap-2">
+                <Camera className="h-4 w-4 text-sky-400 shrink-0" />
+                <div>
+                  <div className="text-xs font-bold text-white">Cámara 3D en Arena [V]</div>
+                  <div className="text-[11px] text-cyan-200/70">
+                    Ajusta la perspectiva de combate. También puedes rotar entre modos con [V] o desde el HUD.
+                  </div>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {(
+                  [
+                    { id: 'tactical', label: 'Táctica' },
+                    { id: 'dynamic', label: 'Dinámica' },
+                    { id: 'close', label: 'Cercana' },
+                    { id: 'aerial', label: 'Aérea' },
+                  ] as { id: CameraPreset3D; label: string }[]
+                ).map((cam) => {
+                  const active = (profile.camera3DPreset ?? 'tactical') === cam.id;
+                  return (
+                    <button
+                      key={cam.id}
+                      type="button"
+                      onClick={() => {
+                        hapticsEngine.uiTap();
+                        onUpdateProfile((p) => ({ ...p, camera3DPreset: cam.id }));
+                      }}
+                      className={`bevel-btn px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                        active
+                          ? 'bg-sky-500/20 border-sky-400 text-sky-200'
+                          : 'bg-[#05232e] border-cyan-400/40 text-cyan-100/85 hover:bg-[#093645]'
+                      }`}
+                    >
+                      {cam.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <ToggleRow
+              icon={<Crosshair className="h-4 w-4 text-rose-400" />}
+              title="Mira Láser Táctica 3D"
+              description="Proyecta un haz láser desde tu cañón hasta el primer muro u objetivo enemigo en la arena."
+              enabled={profile.laserSight3D ?? true}
+              accentClass="bg-rose-500/20 border-rose-400 text-rose-200"
+              onToggle={() => {
+                hapticsEngine.uiTap();
+                onUpdateProfile((p) => ({ ...p, laserSight3D: !(p.laserSight3D ?? true) }));
+              }}
+            />
             <ToggleRow
               icon={<Monitor className="h-4 w-4 text-amber-400" />}
               title="Filtro CRT Arcade"
@@ -1050,25 +1172,25 @@ export function SettingsModal({
 
         {/* Gameplay Assist, Secondary Ordnance & Haptics */}
         <section className="space-y-2.5">
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-cyan-200/70">
             Combate, Asistencia y Respuesta
           </h3>
           <div className="space-y-2">
             {/* Secondary Weapon Selector */}
-            <div className="border border-slate-800 bg-[#0D121A] p-3.5 space-y-2.5">
+            <div className="border border-cyan-400/30 bg-[#05212b]/90 p-3.5 space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Rocket className="h-4 w-4 text-rose-400 shrink-0" />
                   <div>
                     <div className="text-xs font-bold text-white">Arma Secundaria Táctica [E]</div>
-                    <div className="text-[11px] text-slate-400">
-                      Munición limitada activable con tecla [E], gatillo LT o botón táctil.
+                    <div className="text-[11px] text-cyan-200/70">
+                      Munición limitada activable con clic derecho, tecla [E], gatillo LT o botón táctil.
                     </div>
                   </div>
                 </div>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {(['missile', 'emp', 'mines', 'napalm'] as SecondaryWeaponKind[]).map((kind) => {
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                {(['missile', 'emp', 'mines', 'napalm', 'rail_salvo', 'cryo_nova'] as SecondaryWeaponKind[]).map((kind) => {
                   const def = SECONDARY_WEAPONS[kind];
                   const active = (profile.secondaryWeapon ?? 'missile') === kind;
                   return (
@@ -1082,7 +1204,7 @@ export function SettingsModal({
                       className={`bevel-btn p-2.5 text-left transition-colors ${
                         active
                           ? 'bg-rose-500/20 border-rose-400 text-white'
-                          : 'bg-slate-900 border-slate-700 text-slate-300 hover:bg-slate-800'
+                          : 'bg-[#05232e] border-cyan-400/40 text-cyan-100/85 hover:bg-[#093645]'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2 text-xs font-bold">
@@ -1091,7 +1213,7 @@ export function SettingsModal({
                           {def.maxAmmo} cargas
                         </span>
                       </div>
-                      <div className="text-[11px] text-slate-400 mt-0.5 leading-snug">{def.desc}</div>
+                      <div className="text-[11px] text-cyan-200/70 mt-0.5 leading-snug">{def.desc}</div>
                     </button>
                   );
                 })}
@@ -1115,13 +1237,13 @@ export function SettingsModal({
             />
 
             {/* Custom Tactical Crosshair */}
-            <div className="border border-slate-800 bg-[#0D121A] p-3.5 space-y-3">
+            <div className="border border-cyan-400/30 bg-[#05212b]/90 p-3.5 space-y-3">
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
                   <Crosshair className="h-4 w-4 text-amber-400 shrink-0" />
                   <div>
                     <div className="text-xs font-bold text-white">Mira y Cursor Táctico</div>
-                    <div className="text-[11px] text-slate-400">
+                    <div className="text-[11px] text-cyan-200/70">
                       Personaliza el estilo y color del puntero proyectado sobre la arena.
                     </div>
                   </div>
@@ -1131,7 +1253,7 @@ export function SettingsModal({
                   const style: CrosshairStyle = profile.crosshair?.style ?? 'tactical';
                   const color = profile.crosshair?.color ?? '#FACC15';
                   return (
-                    <div className="h-11 w-11 border border-slate-700 bg-[#070B12] flex items-center justify-center shrink-0">
+                    <div className="h-11 w-11 border border-cyan-400/40 bg-[#070B12] flex items-center justify-center shrink-0">
                       <svg viewBox="0 0 36 36" className="h-8 w-8" aria-hidden="true">
                         {style === 'tactical' && (
                           <g stroke={color} strokeWidth="2" fill="none">
@@ -1191,7 +1313,7 @@ export function SettingsModal({
                       className={`bevel-btn px-2 py-1.5 text-[11px] font-semibold transition-colors ${
                         active
                           ? 'bg-amber-500/20 border-amber-400 text-amber-200'
-                          : 'bg-slate-900 border-slate-700 text-slate-300 hover:bg-slate-800'
+                          : 'bg-[#05232e] border-cyan-400/40 text-cyan-100/85 hover:bg-[#093645]'
                       }`}
                     >
                       {st.label}
@@ -1201,7 +1323,7 @@ export function SettingsModal({
               </div>
 
               <div className="flex flex-wrap items-center gap-2 pt-1">
-                <span className="text-[11px] text-slate-400 mr-1">Color de mira:</span>
+                <span className="text-[11px] text-cyan-200/70 mr-1">Color de mira:</span>
                 {CROSSHAIR_COLORS.map((col) => {
                   const active = (profile.crosshair?.color ?? '#FACC15') === col.hex;
                   return (
@@ -1220,8 +1342,8 @@ export function SettingsModal({
                       }}
                       className={`bevel-btn px-2.5 py-1 text-[11px] font-semibold flex items-center gap-1.5 ${
                         active
-                          ? 'bg-slate-800 border-white text-white'
-                          : 'bg-slate-900 border-slate-700 text-slate-300 hover:bg-slate-800'
+                          ? 'bg-[#072e3b] border-white text-white'
+                          : 'bg-[#05232e] border-cyan-400/40 text-cyan-100/85 hover:bg-[#093645]'
                       }`}
                     >
                       <span
@@ -1267,6 +1389,7 @@ export function SettingsModal({
 
           </div>
         )}
+        </div>
       </div>
     </div>
   );

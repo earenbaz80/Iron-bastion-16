@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { drawPixelTank } from '../engine/pixelSprites';
 import { onTankAssetsLoaded } from '../engine/tankAssets';
-import { CamoId, ChassisType, SkinId, TurretType } from '../types/game';
+import { CamoId, ChassisType, DecalId, SkinId, TurretType } from '../types/game';
 
 interface TankPreviewCanvasProps {
   chassis: ChassisType;
   turret: TurretType;
   camo: CamoId;
   skin: SkinId;
+  decal?: DecalId;
   badgeColor?: string;
   width?: number;
   height?: number;
@@ -20,6 +21,7 @@ export function TankPreviewCanvas({
   turret,
   camo,
   skin,
+  decal = 'none',
   badgeColor,
   width = 160,
   height = 110,
@@ -92,7 +94,7 @@ export function TankPreviewCanvas({
         turretAngle,
         treadFrame,
         0,
-        { chassis, turret, camo, skin },
+        { chassis, turret, camo, skin, decal },
         { scale, playerBadgeColor: badgeColor }
       );
 

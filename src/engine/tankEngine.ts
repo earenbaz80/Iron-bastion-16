@@ -1,5 +1,6 @@
-import { soundEngine } from '../audio/soundEngine';
+import { RadioVoiceRole, soundEngine } from '../audio/soundEngine';
 import {
+  CAMO_PALETTES,
   CANVAS_HEIGHT,
   CANVAS_WIDTH,
   CHASSIS_SPECS,
@@ -16,16 +17,20 @@ import {
   AirStrikeCraftId,
   ArenaEventKind,
   BiomeId,
+  BossSpecialKind,
   BossTrophyId,
+  BossWeakpointZone,
   ChassisType,
   CrosshairConfig,
   DailyContractMetric,
+  DamageIndicator,
   Difficulty,
   DoctrineRanks,
   EnemyTier,
   FieldUpgradeKind,
   GameHudSnapshot,
   GameMode,
+  HitmarkerSnapshot,
   KillFeedEntry,
   KillFeedWeapon,
   MatchSummary,
@@ -34,8 +39,10 @@ import {
   PerkId,
   PhotoFilterId,
   PlayerConfig,
+  RadioTransmission,
   SecondaryWeaponKind,
   SectorObjectiveKind,
+  SquadRole,
   SurvivalShopItemId,
   TurretType,
   WeatherType,
@@ -69,6 +76,7 @@ import {
 } from './pixelSprites';
 import { PostProcessor } from './postProcessor';
 import { WeatherAndParticleSystem } from './weatherAndParticles';
+import type { Render3DEffectEvent, Render3DSnapshot } from './tank3DRenderer';
 import {
   BOSS_ATTACK_PROFILES,
   BOSS_RUSH_STAGES,
@@ -91,6 +99,7 @@ import {
   getBiomeHazardConfig,
   getDailyChallengeConfig,
   getDifficultyEnemyScaling,
+  getStreakTierInfo,
   getTodayDateKey,
   getWeatherGameplayEffects,
   lerpAngle,
@@ -117,7 +126,31 @@ export interface TankEntity {
   enemyTier?: EnemyTier | 'boss';
   bossVariant?: BossTrophyId;
   bossEnraged?: boolean;
+  bossPhase?: 1 | 2 | 3;
   bossPhase3?: boolean;
+  bossWeakpointExposedTimer?: number;
+  bossWpFlashRear?: number;
+  bossWpFlashLeft?: number;
+  bossWpFlashRight?: number;
+  bossSpecialStep?: number;
+  bossSpecialTelegraph?: {
+    kind: BossSpecialKind;
+    timer: number;
+    maxTimer: number;
+    angle: number;
+    sweepArc?: number;
+    sweepDir?: 1 | -1;
+    radius?: number;
+    count?: number;
+    targets?: { x: number; y: number; r: number }[];
+    label: string;
+  } | null;
+  cryoTimer?: number;
+  squadRole?: SquadRole;
+  enemyPodCooldown?: number;
+  enemyPodTelegraph?: number;
+  enemyPodRecoil?: number;
+  enemyPodTargets?: { x: number; y: number; r: number }[];
   chassis: ChassisType;
   turret: TurretType;
   x: number;
@@ -162,6 +195,9 @@ export interface TankEntity {
   chargeShotCooldown?: number;
   chargeShotMaxCooldown?: number;
   prevWantsShoot?: boolean;
+  topTurretCooldown?: number;
+  topTurretAngle?: number;
+  topTurretRecoil?: number;
   readyFlashTimer?: number;
   slowTimer?: number;
   bossSpecialTimer?: number;
@@ -190,6 +226,8 @@ export interface TankEntity {
   patrolRouteIdx?: number;
   patrolWpIdx?: number;
   isPatrolConvoy?: boolean;
+  smokeCooldown?: number;
+  smokeUsesLeft?: number;
 }
 
 export interface Projectile {
@@ -331,6 +369,7 @@ export interface EngineCallbacks {
   }) => void;
   onMasteryKill?: (chassis: ChassisType, turret: TurretType) => void;
   onSurvivalShopOpen?: (wave: number) => void;
+  onTogglePause?: () => void;
 }
 
 const GRAVITY = 880;
@@ -382,6 +421,7 @@ export class TankGameEngine {
   private roundResetTimer = 0;
   private paused = false;
   private ended = false;
+  private render2DEnabled = true;
   private rafId = 0;
   private lastTime = 0;
   private hudTimer = 0;
@@ -440,6 +480,9 @@ export class TankGameEngine {
   private prevAirStrikeCooldown = 0;
   private activeMutators: MutatorId[] = [];
   private mutatorMults: MutatorMultipliers = computeMutatorMultipliers([]);
+  private ambientAccentTimer = 5.5;
+  private dynamicWeatherTimer = 24;
+  private distantThunderTimer = 9;
   private colorblindMode = false;
   private activePerks: PerkId[] = [];
   private bossRushStage = 0;
@@ -556,6 +599,10 @@ export class TankGameEngine {
     }
   >();
   private killFeed: KillFeedEntry[] = [];
+  private damageIndicators: DamageIndicator[] = [];
+  private nextDmgIndicatorId = 1;
+  private hitmarker: HitmarkerSnapshot | null = null;
+  private nextHitmarkerId = 1;
   private cachedRadarGeometry: RadarBunkerGeometry | null = null;
   private forcedBiome?: BiomeId;
   private tutorialMaxZ = 0;
@@ -569,18 +616,29 @@ export class TankGameEngine {
   private secondaryReloadTimer = 0;
   private prevSecondaryKey = false;
   private prevGamepadSecondary = false;
+  private prevGamepadPause = false;
   private soloWingmanEnabled = false;
   private prestigeLevel = 0;
   private empDisableTimer = 0;
   private empWaves: { x: number; y: number; r: number; maxR: number; ttl: number; maxTtl: number }[] = [];
+  private cryoWaves: { x: number; y: number; r: number; maxR: number; ttl: number; maxTtl: number }[] = [];
   private activeEvent: { kind: ArenaEventKind; label: string; remaining: number } | null = null;
   private eventCooldown = 18;
   private meteorWarnings: { x: number; y: number; timer: number; maxTimer: number }[] = [];
   private meteorSpawnTimer = 0;
   private artilleryWarnings: { x: number; y: number; timer: number; maxTimer: number }[] = [];
   private artillerySpawnTimer = 0;
+  private enemyRocketWarnings: { x: number; y: number; r: number; timer: number; maxTimer: number; color: string }[] = [];
   private lightningWarnings: { x: number; y: number; timer: number; maxTimer: number }[] = [];
   private lightningSpawnTimer = 0;
+  private skyLightningBolts: {
+    x: number;
+    y: number;
+    points: { x: number; y: number }[];
+    branch?: { x: number; y: number }[];
+    ttl: number;
+    maxTtl: number;
+  }[] = [];
   private electricFogTimer = 0;
   private lowHpAlarmTimer = 0;
   private droneRepairTimers = new Map<number, number>();
@@ -631,6 +689,35 @@ export class TankGameEngine {
     extractY: number;
     escorted: boolean;
   } | null = null;
+  private fobSiege: {
+    active: boolean;
+    x: number;
+    y: number;
+    radius: number;
+    hp: number;
+    maxHp: number;
+    remainingSec: number;
+    spawnTimer: number;
+    wavesSpawned: number;
+    flash: number;
+    underAttackTimer: number;
+  } | null = null;
+  private smokeScreens: {
+    id: number;
+    x: number;
+    y: number;
+    r: number;
+    ttl: number;
+    maxTtl: number;
+  }[] = [];
+  private wallDebris: {
+    id: number;
+    x: number;
+    y: number;
+    angle: number;
+    scale: number;
+    kind: 'concrete' | 'rebar';
+  }[] = [];
   private conquestBases: {
     id: string;
     label: string;
@@ -641,6 +728,10 @@ export class TankGameEngine {
     progress: number;
     healCooldown: number;
   }[] = [];
+  private effects3DQueue: Render3DEffectEvent[] = [];
+  private radioComms: RadioTransmission | null = null;
+  private nextRadioId = 1;
+  private lowShieldVoiceCooldown = 0;
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -700,7 +791,24 @@ export class TankGameEngine {
     this.loadSector(startSec, true);
   }
 
+  private resetHeldInputs(): void {
+    this.keysDown.clear();
+    this.mouseDown = false;
+    this.touchInput.shoot = false;
+  }
+
   private onKeyDown = (e: KeyboardEvent) => {
+    if (this.paused || this.ended) return;
+    const target = e.target as HTMLElement | null;
+    if (
+      target &&
+      (target.tagName === 'INPUT' ||
+        target.tagName === 'TEXTAREA' ||
+        target.tagName === 'SELECT' ||
+        target.isContentEditable)
+    ) {
+      return;
+    }
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
       e.preventDefault();
     }
@@ -712,6 +820,10 @@ export class TankGameEngine {
   };
 
   private onMouseMove = (e: MouseEvent) => {
+    if (this.mouseDown && (e.buttons & 1) === 0) {
+      this.mouseDown = false;
+    }
+    if (!this.render2DEnabled) return;
     const rect = this.canvas.getBoundingClientRect();
     const nx = (e.clientX - rect.left) / Math.max(1, rect.width);
     const ny = (e.clientY - rect.top) / Math.max(1, rect.height);
@@ -719,25 +831,76 @@ export class TankGameEngine {
     this.mousePos.y = this.camSrcY + ny * this.camSrcH;
   };
 
+  private onWindowMouseMove = (e: MouseEvent) => {
+    if (this.mouseDown && (e.buttons & 1) === 0) {
+      this.mouseDown = false;
+    }
+  };
+
   private onMouseDown = (e: MouseEvent) => {
+    if (this.paused || this.ended) {
+      this.mouseDown = false;
+      return;
+    }
     if (e.button === 0) {
+      if ((e.buttons & 1) === 0) {
+        this.mouseDown = false;
+        return;
+      }
       const active = document.activeElement as HTMLElement | null;
       if (active && active !== this.canvas) {
         active.blur?.();
       }
       this.mouseDown = true;
       soundEngine.unlock();
+    } else if (e.button === 2) {
+      e.preventDefault();
+      if ((e.buttons & 1) === 0) {
+        this.mouseDown = false;
+      }
+      const active = document.activeElement as HTMLElement | null;
+      if (active && active !== this.canvas) {
+        active.blur?.();
+      }
+      if (this.render2DEnabled) {
+        this.onMouseMove(e);
+      }
+      soundEngine.unlock();
+      this.triggerSecondaryWeapon(0);
     }
   };
 
   private onMouseUp = (e: MouseEvent) => {
-    if (e.button === 0) {
+    if (e.button === 0 || (e.buttons & 1) === 0) {
       this.mouseDown = false;
     }
   };
 
+  private onPointerCancel = () => {
+    this.mouseDown = false;
+    this.touchInput.shoot = false;
+  };
+
+  private onContextMenu = (e: MouseEvent) => {
+    e.preventDefault();
+    this.mouseDown = false;
+  };
+
   private onWindowBlur = () => {
-    this.keysDown.clear();
+    this.resetHeldInputs();
+  };
+
+  private onVisibilityChange = () => {
+    if (document.hidden) {
+      this.resetHeldInputs();
+    }
+  };
+
+  private onFullscreenChange = () => {
+    this.resetHeldInputs();
+  };
+
+  private onDocumentMouseLeave = () => {
     this.mouseDown = false;
   };
 
@@ -745,28 +908,49 @@ export class TankGameEngine {
     window.addEventListener('keydown', this.onKeyDown);
     window.addEventListener('keyup', this.onKeyUp);
     window.addEventListener('blur', this.onWindowBlur);
+    window.addEventListener('mousemove', this.onWindowMouseMove, { passive: true });
+    window.addEventListener('pointermove', this.onWindowMouseMove, { passive: true });
+    window.addEventListener('mouseup', this.onMouseUp, true);
+    window.addEventListener('pointerup', this.onMouseUp, true);
+    window.addEventListener('pointercancel', this.onPointerCancel, true);
+    window.addEventListener('dragend', this.onPointerCancel, true);
+    document.addEventListener('visibilitychange', this.onVisibilityChange);
+    document.addEventListener('fullscreenchange', this.onFullscreenChange);
+    document.documentElement.addEventListener('mouseleave', this.onDocumentMouseLeave);
     this.canvas.addEventListener('mousemove', this.onMouseMove);
     this.canvas.addEventListener('mousedown', this.onMouseDown);
-    window.addEventListener('mouseup', this.onMouseUp);
+    this.canvas.addEventListener('contextmenu', this.onContextMenu);
   }
 
   public destroy(): void {
     cancelAnimationFrame(this.rafId);
     hapticsEngine.stopAll();
+    soundEngine.stopAmbientAndTread();
+    soundEngine.stopTacticalVoice();
     window.removeEventListener('keydown', this.onKeyDown);
     window.removeEventListener('keyup', this.onKeyUp);
     window.removeEventListener('blur', this.onWindowBlur);
+    window.removeEventListener('mousemove', this.onWindowMouseMove);
+    window.removeEventListener('pointermove', this.onWindowMouseMove);
+    window.removeEventListener('mouseup', this.onMouseUp, true);
+    window.removeEventListener('pointerup', this.onMouseUp, true);
+    window.removeEventListener('pointercancel', this.onPointerCancel, true);
+    window.removeEventListener('dragend', this.onPointerCancel, true);
+    document.removeEventListener('visibilitychange', this.onVisibilityChange);
+    document.removeEventListener('fullscreenchange', this.onFullscreenChange);
+    document.documentElement.removeEventListener('mouseleave', this.onDocumentMouseLeave);
     this.canvas.removeEventListener('mousemove', this.onMouseMove);
     this.canvas.removeEventListener('mousedown', this.onMouseDown);
-    window.removeEventListener('mouseup', this.onMouseUp);
+    this.canvas.removeEventListener('contextmenu', this.onContextMenu);
   }
 
   public setPaused(paused: boolean): void {
     this.paused = paused;
+    this.resetHeldInputs();
     if (paused) {
-      this.keysDown.clear();
-      this.mouseDown = false;
       hapticsEngine.stopAll();
+      soundEngine.stopAmbientAndTread();
+      soundEngine.stopTacticalVoice();
     } else {
       this.lastTime = performance.now();
     }
@@ -774,6 +958,13 @@ export class TankGameEngine {
 
   public setPostFxEnabled(enabled: boolean): void {
     this.postFxEnabled = enabled;
+  }
+
+  public setRender2DEnabled(enabled: boolean): void {
+    this.render2DEnabled = enabled;
+    if (enabled && this.map) {
+      this.render();
+    }
   }
 
   public setAutoAimEnabled(enabled: boolean): void {
@@ -887,6 +1078,109 @@ export class TankGameEngine {
         isCritical: true,
         duration: 1.0,
       });
+    } else if (this.secondaryWeapon === 'rail_salvo') {
+      const fanAngles = [-0.13, 0, 0.13];
+      const baseDmg = Math.max(44, Math.round((caster.damage * 1.45 + 22) * secondaryDmgMult));
+      for (const offset of fanAngles) {
+        const ang = caster.turretAngle + offset;
+        const sx = caster.x + Math.cos(ang) * 19;
+        const sy = caster.y + Math.sin(ang) * 19;
+        this.projectiles.push({
+          id: this.nextEntityId++,
+          ownerId: caster.id,
+          fromPlayer: true,
+          weapon: 'rail_salvo',
+          x: sx,
+          y: sy,
+          z: caster.z + 7,
+          vx: Math.cos(ang) * 495,
+          vy: Math.sin(ang) * 495,
+          radius: 4.5,
+          damage: baseDmg,
+          bouncesLeft: 1,
+          bouncedOnce: false,
+          color: '#38BDF8',
+          life: 1.9,
+          isHighEnergy: true,
+          isCharged: true,
+          pierceLeft: 3,
+          hitIds: new Set([caster.id]),
+          trailColor: '#67E8F9',
+        });
+      }
+      soundEngine.playShot('plasma');
+      this.postProcessor.triggerShot(true, true, caster.turretAngle, { isHeavy: true, distanceFactor: 1.1 });
+      this.particles.spawnMuzzleFlash(
+        caster.x + Math.cos(caster.turretAngle) * 20,
+        caster.y + Math.sin(caster.turretAngle) * 20,
+        caster.z + 7,
+        caster.turretAngle,
+        '#38BDF8',
+        'heavy'
+      );
+      this.particles.spawnFloatingText(caster.x, caster.y, caster.z + 24, '¡SALVA ORBITAL!', '#38BDF8', {
+        fontSize: 10,
+        isCritical: true,
+        duration: 0.95,
+      });
+    } else if (this.secondaryWeapon === 'cryo_nova') {
+      const cryoRadius = 158;
+      this.cryoWaves.push({
+        x: caster.x,
+        y: caster.y,
+        r: 18,
+        maxR: cryoRadius,
+        ttl: 0.48,
+        maxTtl: 0.48,
+      });
+      soundEngine.playZap();
+      this.postProcessor.triggerImpact('heavy', 0, -1);
+      this.particles.spawnFloatingText(caster.x, caster.y, caster.z + 24, '¡NOVA CRIOGÉNICA!', '#67E8F9', {
+        fontSize: 10,
+        isCritical: true,
+        duration: 1.05,
+      });
+      this.particles.spawnImpactDebris(caster.x, caster.y, caster.z + 8, 0, -1, '#BAE6FD', 14);
+      for (const t of this.tanks) {
+        if (!t.alive || t.downed || t.dying || t.id === caster.id) continue;
+        if (!this.isVersusMode() && this.isAlliedTeam(t)) continue;
+        if (Math.hypot(t.x - caster.x, t.y - caster.y) <= cryoRadius + t.radius) {
+          t.cryoTimer = Math.max(t.cryoTimer ?? 0, 5.0);
+          t.slowTimer = Math.max(t.slowTimer ?? 0, 5.0);
+          this.applyDamage(
+            t,
+            Math.round(30 * secondaryDmgMult),
+            caster.id,
+            t.x - caster.x,
+            t.y - caster.y,
+            false,
+            'cryo_nova',
+            true
+          );
+          this.particles.spawnImpactDebris(t.x, t.y, t.z + 8, 0, -1, '#67E8F9', 6);
+        }
+      }
+      if (this.mode === 'tutorial' || this.mode === 'proving_grounds') {
+        for (const tg of this.map.targets) {
+          if (!tg.alive) continue;
+          if (Math.hypot(tg.x - caster.x, tg.y - caster.y) <= cryoRadius + 16) {
+            tg.hp -= Math.round(36 * secondaryDmgMult);
+            this.particles.spawnFloatingText(tg.x, tg.y, 12, '-36 CRIO', '#67E8F9', { fontSize: 9 });
+            if (tg.hp <= 0) {
+              tg.alive = false;
+              tg.respawnTimer = 3.0;
+              this.particles.spawnTankExplosion(tg.x, tg.y, 4, ['#67E8F9', '#FFFFFF'], false);
+            }
+          }
+        }
+      }
+      for (let i = this.projectiles.length - 1; i >= 0; i--) {
+        const pr = this.projectiles[i];
+        if (!pr.fromPlayer && !pr.isMortar && Math.hypot(pr.x - caster.x, pr.y - caster.y) <= cryoRadius) {
+          this.particles.spawnImpactDebris(pr.x, pr.y, pr.z, 0, -1, '#BAE6FD', 4);
+          this.projectiles.splice(i, 1);
+        }
+      }
     } else {
       const empRadius = 138;
       this.empDisableTimer = Math.max(this.empDisableTimer, 6.5);
@@ -1042,6 +1336,13 @@ export class TankGameEngine {
         fontSize: 8,
         duration: 0.9,
       });
+      const ackText =
+        order === 'attack'
+          ? 'Escolta pasando a fuego libre. Avanzando, cambio.'
+          : order === 'defend'
+            ? 'Escolta cubriendo tu flanco. Posición asegurada, cambio.'
+            : 'Escolta en formación contigo, líder. Cambio.';
+      this.triggerRadioCallout('ESCOLTA · VANGUARDIA', ackText, 'info', ackText, 'normal', 'wingman');
     }
     this.emitHudSnapshot();
   }
@@ -1157,6 +1458,7 @@ export class TankGameEngine {
     }
 
     this.convoy = null;
+    this.fobSiege = null;
     const isBossSector = this.mode === 'boss_rush' || (this.mode !== 'time_attack' && this.mode !== 'conquest' && this.sector % 3 === 0);
     const objKind = pickSectorObjective(this.mode, this.sector, isBossSector);
     if (objKind === 'conquest_bases') {
@@ -1285,6 +1587,58 @@ export class TankGameEngine {
         captureProgress: 0,
         cores: [],
       };
+    } else if (objKind === 'fob_siege') {
+      const mapFob = (this.map.bases ?? []).find((b) => b.kind === 'fob');
+      const fallbackSp = this.map.playerSpawns[0] ?? {
+        x: this.viewportMode === 'portrait' ? this.map.width * 0.5 : 135,
+        y: this.viewportMode === 'portrait' ? this.map.height - 135 : this.map.height * 0.5,
+      };
+      const fobPos = mapFob ? { x: mapFob.x, y: mapFob.y } : this.findClearFloorNear(fallbackSp.x + 28, fallbackSp.y);
+      const fobHp = Math.round(340 + this.sector * 45);
+      this.fobSiege = {
+        active: true,
+        x: fobPos.x,
+        y: fobPos.y,
+        radius: 92,
+        hp: fobHp,
+        maxHp: fobHp,
+        remainingSec: 44,
+        spawnTimer: 7.5,
+        wavesSpawned: 1,
+        flash: 0,
+        underAttackTimer: 0,
+      };
+      const turretPos = this.findClearFloorNear(fobPos.x + 24, fobPos.y - 18);
+      this.alliedTurrets.push({
+        id: this.nextEntityId++,
+        ownerId: 0,
+        x: turretPos.x,
+        y: turretPos.y,
+        angle: this.viewportMode === 'portrait' ? -Math.PI / 2 : 0,
+        life: 62,
+        maxLife: 62,
+        fireCooldown: 0.4,
+        damage: 14,
+        color: '#38BDF8',
+      });
+      this.sectorObjective = {
+        kind: 'fob_siege',
+        label: 'Defender Base Aliada',
+        done: false,
+        zoneX: fobPos.x,
+        zoneY: fobPos.y,
+        zoneRadius: 92,
+        captureProgress: 0,
+        cores: [],
+      };
+      this.triggerRadioCallout(
+        'ALERTA · ASEDIO',
+        'FOB aliada bajo ataque. Mantén el perímetro y repele las oleadas.',
+        'alert',
+        'Atención unidades, base avanzada bajo asedio enemigo. Mantengan el perímetro, cambio.',
+        'high',
+        'alert'
+      );
     } else {
       this.sectorObjective = {
         kind: 'exterminate',
@@ -1416,6 +1770,24 @@ export class TankGameEngine {
         b.x = pos.x;
         b.y = pos.y;
       }
+      if (this.fobSiege) {
+        const fp = mapPt(this.fobSiege.x, this.fobSiege.y);
+        this.fobSiege.x = fp.x;
+        this.fobSiege.y = fp.y;
+        this.sectorObjective.zoneX = fp.x;
+        this.sectorObjective.zoneY = fp.y;
+      }
+      for (const sm of this.smokeScreens) {
+        const sp = mapPt(sm.x, sm.y);
+        sm.x = sp.x;
+        sm.y = sp.y;
+      }
+      for (const wd of this.wallDebris) {
+        const wp = mapPt(wd.x, wd.y);
+        wd.x = wp.x;
+        wd.y = wp.y;
+        wd.angle = normalizeAngle(wd.angle + deltaAngle);
+      }
       this.particles.transformOrientation(mode, this.map.width, this.map.height, oldW, oldH);
       this.refreshRadarGeometry();
     }
@@ -1429,7 +1801,9 @@ export class TankGameEngine {
     if (this.canvas.height !== viewH) this.canvas.height = viewH;
     this.updateCamera(0, true);
     if (orientationChanged) {
-      this.render();
+      if (this.render2DEnabled) {
+        this.render();
+      }
       if (this.map) {
         this.emitHudSnapshot();
       }
@@ -1640,6 +2014,14 @@ export class TankGameEngine {
     this.airStrikeCooldown = this.airStrikeMaxCooldown;
     soundEngine.playAirStrike(spec.isHelicopter);
     hapticsEngine.trigger('light_hit', this.getGamepadIdx(caller));
+    this.triggerRadioCallout(
+      'APOYO AÉREO',
+      `${spec.name} en carrera de ataque sobre el sector.`,
+      'info',
+      `Vector fijado. ${spec.name} en aproximación final, peligro cercano. Cambio.`,
+      'normal',
+      'pilot'
+    );
     this.particles.spawnFloatingText(
       caller.x,
       caller.y,
@@ -1667,10 +2049,21 @@ export class TankGameEngine {
       this.lastTime = now;
       const dt = Math.min(0.05, Math.max(0, rawDt));
 
+      if (!this.ended && navigator.getGamepads) {
+        const gpsLoop = navigator.getGamepads();
+        const pauseGpNow = Array.from(gpsLoop).some((g) => Boolean(g?.connected && g.buttons[9]?.pressed));
+        if (pauseGpNow && !this.prevGamepadPause) {
+          this.callbacks.onTogglePause?.();
+        }
+        this.prevGamepadPause = pauseGpNow;
+      }
+
       if (!this.paused && !this.ended) {
         this.update(dt);
       }
-      this.render();
+      if (this.render2DEnabled) {
+        this.render();
+      }
       this.rafId = requestAnimationFrame(loop);
     };
     this.rafId = requestAnimationFrame(loop);
@@ -1718,6 +2111,8 @@ export class TankGameEngine {
       this.sessionBossesDefeated = 0;
       this.playerMatchStats.clear();
       this.killFeed = [];
+      this.damageIndicators = [];
+      this.hitmarker = null;
       this.combo = 0;
       this.maxSessionCombo = 0;
       this.comboTimer = 0;
@@ -1736,16 +2131,23 @@ export class TankGameEngine {
     this.secondaryReloadTimer = 0;
     this.empDisableTimer = 0;
     this.empWaves = [];
+    this.cryoWaves = [];
     this.activeEvent = null;
     this.eventCooldown = 16 + Math.random() * 6;
     this.meteorWarnings = [];
     this.meteorSpawnTimer = 0;
     this.artilleryWarnings = [];
     this.artillerySpawnTimer = 0;
+    this.enemyRocketWarnings = [];
+    this.lightningWarnings = [];
+    this.lightningSpawnTimer = 0;
+    this.skyLightningBolts = [];
     this.electricFogTimer = 0;
     this.droneRepairTimers.clear();
     this.napalmZones = [];
     this.bossPhaseWaves = [];
+    this.radioComms = null;
+    this.lowShieldVoiceCooldown = 0;
     const rushStage =
       this.mode === 'boss_rush'
         ? BOSS_RUSH_STAGES[Math.min(this.bossRushStage, BOSS_RUSH_STAGES.length - 1)]
@@ -1771,6 +2173,40 @@ export class TankGameEngine {
       this.map.height,
       this.map.biome as BiomeId
     );
+    this.particles.populateTerrainDetails(
+      this.map.width,
+      this.map.height,
+      this.map.biome as BiomeId,
+      (wx, wy, radius) => {
+        const isRuin = radius > 16;
+        const offsets: [number, number][] = isRuin
+          ? [
+              [0, 0],
+              [radius, 0],
+              [-radius, 0],
+              [0, radius],
+              [0, -radius],
+            ]
+          : [[0, 0]];
+        for (const [ox, oy] of offsets) {
+          const col = Math.floor((wx + ox - this.map.offsetX) / TILE_SIZE);
+          const row = Math.floor((wy + oy - this.map.offsetY) / TILE_SIZE);
+          if (row < 0 || row >= this.map.rows || col < 0 || col >= this.map.cols) return false;
+          const tile = this.map.tiles[row][col];
+          if (isRuin) {
+            if (tile !== 'floor') return false;
+          } else {
+            if (tile !== 'floor' && tile !== 'ice') return false;
+          }
+        }
+        if (isRuin) {
+          for (const sp of this.map.playerSpawns) {
+            if (Math.hypot(sp.x - wx, sp.y - wy) < 68) return false;
+          }
+        }
+        return true;
+      }
+    );
     this.postProcessor.reset();
     if (this.mode !== 'proving_grounds') {
       soundEngine.playBiomeTransition(this.map.biome);
@@ -1784,6 +2220,8 @@ export class TankGameEngine {
     this.airStrikeOrdnance = [];
     this.alliedTurrets = [];
     this.supplyPods = [];
+    this.smokeScreens = [];
+    this.wallDebris = [];
     this.supplyPodTimer = 15;
     this.droneFireCooldowns.clear();
     this.arcBeams = [];
@@ -1799,7 +2237,10 @@ export class TankGameEngine {
     }
     this.spawnBiomeHazardsAndObjective();
     this.spawnArenaBarrelsAndGates();
-    this.comboMaxTimer = this.mode === 'time_attack' ? 5.0 : 4.2;
+    this.comboMaxTimer = (this.mode === 'time_attack' ? 5.0 : 4.2) + this.mutatorMults.comboTimerBonus;
+    this.ambientAccentTimer = 4.5 + Math.random() * 5.0;
+    this.dynamicWeatherTimer = this.mutatorMults.dynamicStorms ? 18 + Math.random() * 10 : 48 + Math.random() * 20;
+    this.distantThunderTimer = 7 + Math.random() * 7;
     if (this.mode === 'time_attack') {
       this.timeAttackRemaining = 90;
       this.timeAttackSpawnTimer = 1.0;
@@ -1856,7 +2297,80 @@ export class TankGameEngine {
 
     this.updateCamera(0, true);
     this.updateMusicIntensity();
+    if (this.mode !== 'proving_grounds') {
+      if (this.isNightSector()) {
+        this.triggerRadioCallout(
+          'MANDO · NOCTURNO',
+          `Sector ${this.sector} bajo oscuridad táctica. Faros de combate encendidos.`,
+          'info',
+          `Aquí Mando. Sector ${this.sector} en operación nocturna, faros tácticos activos. Cambio.`,
+          'high',
+          'command'
+        );
+      } else if (resetPlayers || this.sector % 3 === 0) {
+        this.triggerRadioCallout(
+          'MANDO · TÁCTICO',
+          `Sector ${this.sector} despejado para avance. Sistemas blindados listos.`,
+          'info',
+          `Aquí Mando. Sector ${this.sector} en línea, armas libres para el avance. Cambio.`,
+          'normal',
+          'command'
+        );
+      }
+    }
     this.emitHudSnapshot();
+  }
+
+  private isNightSector(): boolean {
+    if (!this.map) return false;
+    const darkBiome =
+      this.map.biome === 'asphalt' ||
+      this.map.biome === 'citadel' ||
+      this.map.biome === 'foundry' ||
+      this.map.biome === 'volcano';
+    return darkBiome || this.sector % 2 === 0 || this.activeEvent?.kind === 'blackout';
+  }
+
+  private inferRadioVoiceRole(speaker: string): RadioVoiceRole {
+    if (/LOGÍSTICA|APOYO|EXTRACCIÓN|VUELO/i.test(speaker)) return 'pilot';
+    if (/ESCOLTA|OPERACIONES|ALIADO/i.test(speaker)) return 'wingman';
+    if (/ALERTA|DIAGNÓSTICO|CLIMA|RADAR|CRÍTICO|ASEDIO|JEFES/i.test(speaker)) return 'alert';
+    return 'command';
+  }
+
+  private getRadioChannelCode(role: RadioVoiceRole): string {
+    switch (role) {
+      case 'pilot':
+        return 'UHF-4 · AÉREO';
+      case 'wingman':
+        return 'INT-2 · ESCUADRA';
+      case 'alert':
+        return 'EMG-9 · PRIORIDAD';
+      default:
+        return 'VHF-1 · MANDO';
+    }
+  }
+
+  private triggerRadioCallout(
+    speaker: string,
+    text: string,
+    tone: RadioTransmission['tone'],
+    spokenLine?: string,
+    priority: 'normal' | 'high' = 'normal',
+    role?: RadioVoiceRole
+  ): void {
+    const resolvedRole = role ?? this.inferRadioVoiceRole(speaker);
+    const ttl = priority === 'high' ? 4.4 : 3.6;
+    this.radioComms = {
+      id: this.nextRadioId++,
+      speaker,
+      text,
+      tone,
+      channel: this.getRadioChannelCode(resolvedRole),
+      ttl,
+      maxTtl: ttl,
+    };
+    soundEngine.speakTacticalCallout(spokenLine ?? text, priority, resolvedRole);
   }
 
   private spawnWingmanTank(): void {
@@ -2095,7 +2609,7 @@ export class TankGameEngine {
       projSpeed: tu.projSpeed,
       projRadius: tu.projRadius,
       spread: tu.spread,
-      maxBounces: up.ricochet,
+      maxBounces: up.ricochet + this.mutatorMults.extraBounces,
       magnetRadius,
       fireCooldown: 0,
       flashTimer: 0,
@@ -2167,6 +2681,14 @@ export class TankGameEngine {
         enemyTier: 'boss',
         bossVariant,
         bossEnraged: false,
+        bossPhase: 1,
+        bossWeakpointExposedTimer: 0,
+        bossWpFlashRear: 0,
+        bossWpFlashLeft: 0,
+        bossWpFlashRight: 0,
+        bossSpecialStep: 0,
+        bossSpecialTelegraph: null,
+        squadRole: 'vanguard',
         chassis: 'heavy',
         turret: bossVariant === 'dreadnought_mk9' ? 'rotary' : 'precision',
         x: bossSpawn.x,
@@ -2226,6 +2748,14 @@ export class TankGameEngine {
         smokeTimer: 0,
         wasGrounded: true,
       });
+      this.triggerRadioCallout(
+        'ALERTA · JEFES',
+        `¡Acorazado MK-${this.sector} detectado en el sector!`,
+        'alert',
+        `Contacto blindado pesado. Acorazado enemigo en el sector, fuego a discreción, cambio.`,
+        'high',
+        'alert'
+      );
     }
 
     const baseEnemies =
@@ -2242,7 +2772,10 @@ export class TankGameEngine {
                   ? 3
                   : 2
                 : Math.round((3 + this.sector * 1.4) * diff.densityMult * coopMult);
-    const enemyCount = this.mode === 'boss_rush' ? 0 : Math.min(spawns.length, Math.max(2, baseEnemies));
+    const enemyCount =
+      this.mode === 'boss_rush'
+        ? 0
+        : Math.min(spawns.length, Math.max(2, Math.round(baseEnemies * this.mutatorMults.enemyCountMult)));
 
     const spawnOffset = isBossSector ? 1 : 0;
     for (let i = 0; i < enemyCount; i++) {
@@ -2402,11 +2935,21 @@ export class TankGameEngine {
                   ? 'DRON REP'
                   : tier.toUpperCase();
 
+    const squadRole: SquadRole =
+      tier === 'medic' || tier === 'repair_drone'
+        ? 'support'
+        : tier === 'sniper' || tier === 'mortar' || tier === 'gatling'
+          ? 'suppressor'
+          : tier === 'kamikaze' || (tier === 'grunt' && strafeDir > 0)
+            ? 'flanker'
+            : 'vanguard';
+
     const entity: TankEntity = {
       id: this.nextEntityId++,
       isPlayer: false,
       callsign: enemyCallsign,
       enemyTier: tier,
+      squadRole,
       chassis:
         tier === 'heavy' || tier === 'turret_bunker' || tier === 'shield_bearer'
           ? 'heavy'
@@ -2443,7 +2986,7 @@ export class TankGameEngine {
       shieldDelay: 0,
       speed: Math.round(spd * scaling.speedScale * this.mutatorMults.speedMult),
       jumpForce: 270,
-      damage: Math.round(dmg * scaling.dmgScale * this.mutatorMults.dmgMult),
+      damage: Math.round(dmg * scaling.dmgScale * this.mutatorMults.dmgMult * this.mutatorMults.enemyDmgMult),
       fireRate: Number((baseFireRate * scaling.fireRateScale * this.mutatorMults.fireRateMult).toFixed(2)),
       projSpeed: Math.round(baseProjSpeed * scaling.projSpeedScale),
       projRadius: tier === 'heavy' || tier === 'mortar' ? 5 : 3,
@@ -2482,6 +3025,11 @@ export class TankGameEngine {
       aiBurstCount: 0,
       aiStrafeDir: strafeDir,
       smokeTimer: 0,
+      smokeCooldown: 0,
+      smokeUsesLeft:
+        tier !== 'turret_bunker' && tier !== 'kamikaze' && tier !== 'repair_drone' && this.sector >= 2
+          ? 1
+          : 0,
       wasGrounded: true,
     };
     this.tanks.push(entity);
@@ -2557,6 +3105,40 @@ export class TankGameEngine {
         }
       }
       if (expired) {
+        this.emitHudSnapshot();
+      }
+    }
+
+    if (this.damageIndicators.length > 0) {
+      let dmgChanged = false;
+      for (let i = this.damageIndicators.length - 1; i >= 0; i--) {
+        this.damageIndicators[i].ttl -= realDt;
+        if (this.damageIndicators[i].ttl <= 0) {
+          this.damageIndicators.splice(i, 1);
+        }
+        dmgChanged = true;
+      }
+      if (dmgChanged) {
+        this.emitHudSnapshot();
+      }
+    }
+
+    if (this.hitmarker) {
+      this.hitmarker.ttl -= realDt;
+      if (this.hitmarker.ttl <= 0) {
+        this.hitmarker = null;
+      }
+      this.emitHudSnapshot();
+    }
+
+    if (this.lowShieldVoiceCooldown > 0) {
+      this.lowShieldVoiceCooldown = Math.max(0, this.lowShieldVoiceCooldown - realDt);
+    }
+
+    if (this.radioComms) {
+      this.radioComms.ttl -= realDt;
+      if (this.radioComms.ttl <= 0) {
+        this.radioComms = null;
         this.emitHudSnapshot();
       }
     }
@@ -2665,13 +3247,19 @@ export class TankGameEngine {
     }
     this.prevGamepadAirStrike = lbNow;
 
-    const ltNow = Array.from(gps).some((g) => Boolean(g?.connected && g.buttons[6]?.pressed));
+    const ltNow = Array.from(gps).some((g) => {
+      const btn = g?.connected ? g.buttons[6] : undefined;
+      return Boolean(btn?.pressed && (btn.value ?? 1) > 0.35);
+    });
     if (ltNow && !this.prevGamepadSecondary) {
       this.triggerSecondaryWeapon(0);
     }
     this.prevGamepadSecondary = ltNow;
 
-    const rtNow = Array.from(gps).some((g) => Boolean(g?.connected && g.buttons[7]?.pressed));
+    const rtNow = Array.from(gps).some((g) => {
+      const btn = g?.connected ? g.buttons[7] : undefined;
+      return Boolean(btn?.pressed && (btn.value ?? 1) > 0.35);
+    });
     if (rtNow && !this.prevGamepadChargeShot) {
       this.triggerChargeShot(0);
     }
@@ -2772,6 +3360,21 @@ export class TankGameEngine {
       }
       if (tank.slowTimer && tank.slowTimer > 0) {
         tank.slowTimer = Math.max(0, tank.slowTimer - dt);
+      }
+      if (tank.cryoTimer && tank.cryoTimer > 0) {
+        tank.cryoTimer = Math.max(0, tank.cryoTimer - dt);
+      }
+      if (tank.bossWeakpointExposedTimer && tank.bossWeakpointExposedTimer > 0) {
+        tank.bossWeakpointExposedTimer = Math.max(0, tank.bossWeakpointExposedTimer - dt);
+      }
+      if (tank.bossWpFlashRear && tank.bossWpFlashRear > 0) {
+        tank.bossWpFlashRear = Math.max(0, tank.bossWpFlashRear - dt);
+      }
+      if (tank.bossWpFlashLeft && tank.bossWpFlashLeft > 0) {
+        tank.bossWpFlashLeft = Math.max(0, tank.bossWpFlashLeft - dt);
+      }
+      if (tank.bossWpFlashRight && tank.bossWpFlashRight > 0) {
+        tank.bossWpFlashRight = Math.max(0, tank.bossWpFlashRight - dt);
       }
       const prevAbilCd = tank.abilityCooldown;
       if (tank.abilityCooldown > 0) tank.abilityCooldown = Math.max(0, tank.abilityCooldown - dt);
@@ -2924,7 +3527,12 @@ export class TankGameEngine {
         tank.turretAngle = lerpAngle(tank.turretAngle, tank.bodyAngle, 10 * dt);
       }
 
-      const cryoMult = tank.slowTimer && tank.slowTimer > 0 ? 0.65 : 1;
+      const cryoMult =
+        tank.cryoTimer && tank.cryoTimer > 0
+          ? 0.45
+          : tank.slowTimer && tank.slowTimer > 0
+            ? 0.65
+            : 1;
       const inCrater = tank.grounded && tank.z <= 2 && this.particles.isPointInCrater(tank.x, tank.y);
       const craterMult = inCrater ? 0.88 : 1;
       const tileCol = Math.floor((tank.x - this.map.offsetX) / TILE_SIZE);
@@ -2952,8 +3560,17 @@ export class TankGameEngine {
         this.moveTankWithCollisions(tank, dt);
       }
 
-      // Kamikaze contact self-detonation
+      if (tank.smokeCooldown && tank.smokeCooldown > 0) {
+        tank.smokeCooldown = Math.max(0, tank.smokeCooldown - dt);
+      }
+
+      // Kamikaze contact self-detonation (also detonates against FOB perimeter core during sieges)
       if (!tank.isPlayer && tank.enemyTier === 'kamikaze') {
+        const hitFob =
+          this.fobSiege &&
+          this.fobSiege.active &&
+          !this.sectorObjective.done &&
+          Math.hypot(this.fobSiege.x - tank.x, this.fobSiege.y - tank.y) <= 26 + tank.radius;
         const proximityVictim = this.tanks.find(
           (other) =>
             other.isPlayer &&
@@ -2963,7 +3580,7 @@ export class TankGameEngine {
             Math.abs(other.z - tank.z) < 20 &&
             Math.hypot(other.x - tank.x, other.y - tank.y) <= other.radius + tank.radius + 7
         );
-        if (proximityVictim) {
+        if (proximityVictim || hitFob) {
           tank.alive = false;
           this.sectorKills++;
           this.totalSessionKills++;
@@ -3164,6 +3781,14 @@ export class TankGameEngine {
                 hapticsEngine.trigger('heavy_impact', this.getGamepadIdx(tank));
               }
               this.particles.spawnRicochet(tank.x, tank.y, tank.z + 6, 0, -1);
+              this.enqueue3DEffect({
+                kind: 'electric_spark',
+                x: tank.x,
+                y: tank.y,
+                z: tank.z + 8,
+                radius: tank.radius,
+                color: '#FACC15',
+              });
             }
           }
         }
@@ -3174,19 +3799,59 @@ export class TankGameEngine {
         this.updateBossSpecialAttack(tank, dt);
       }
 
-      // Shooting (continuous fire while aiming; high-power shot is triggered via dedicated button/KeyQ)
+      // Shooting (continuous fire while aiming; suppress normal fire during laser/slam telegraphs)
+      const isTelegraphBusy = Boolean(
+        tank.bossLaserActive && tank.bossLaserActive > 0
+      ) || Boolean(
+        tank.bossSpecialTelegraph &&
+        (tank.bossSpecialTelegraph.kind === 'sweep_laser' || tank.bossSpecialTelegraph.kind === 'shock_slam')
+      );
       const isContinuousLaser = tank.turret === 'laser' && tank.enemyTier !== 'boss';
       if (isContinuousLaser) {
-        if (wantsShoot && !(tank.bossLaserActive && tank.bossLaserActive > 0)) {
+        if (wantsShoot && !isTelegraphBusy) {
           this.emitContinuousLaserBeam(tank, dt);
         } else {
           tank.laserHeat = Math.max(0, (tank.laserHeat ?? 0) - dt * 1.45);
           tank.laserTickCooldown = 0;
         }
-      } else if (wantsShoot && tank.fireCooldown <= 0 && !(tank.bossLaserActive && tank.bossLaserActive > 0)) {
+      } else if (wantsShoot && tank.fireCooldown <= 0 && !isTelegraphBusy) {
         this.fireTankWeapon(tank, false);
       }
       tank.prevWantsShoot = wantsShoot;
+
+      // Optional compact top turret upgrade: automatic targeting & firing against nearest hostile
+      if (
+        tank.isPlayer &&
+        !tank.dying &&
+        !tank.downed &&
+        tank.alive &&
+        tank.config?.topTurret &&
+        tank.config.topTurret !== 'none'
+      ) {
+        this.updateTopTurretCombat(tank, dt);
+      }
+
+      // G15 & N54 real enemy missile pod salvos (smoke trails + ground impact warnings!)
+      if (
+        !tank.isPlayer &&
+        !tank.isWingman &&
+        tank.alive &&
+        !tank.dying &&
+        (tank.enemyTier === 'grunt' ||
+          tank.enemyTier === 'heavy' ||
+          tank.enemyTier === 'gatling' ||
+          tank.enemyTier === 'mortar')
+      ) {
+        this.updateEnemyRocketPods(tank, dt);
+      }
+    }
+
+    // Decay active enemy rocket pod warning rings
+    for (let i = this.enemyRocketWarnings.length - 1; i >= 0; i--) {
+      this.enemyRocketWarnings[i].timer -= dt;
+      if (this.enemyRocketWarnings[i].timer <= 0) {
+        this.enemyRocketWarnings.splice(i, 1);
+      }
     }
 
     // Co-op Rescue / Revive Logic
@@ -3379,6 +4044,14 @@ export class TankGameEngine {
             kind,
           });
           soundEngine.playReadyChime('airstrike');
+          this.triggerRadioCallout(
+            'LOGÍSTICA AÉREA',
+            'Cápsula de suministros lanzada en paracaídas.',
+            'info',
+            'Transporte aéreo sobre la zona, cápsula de suministros en descenso. Cambio.',
+            'normal',
+            'pilot'
+          );
           this.particles.spawnFloatingText(px, py, 12, 'SUMINISTRO EN CAMINO', '#38BDF8', {
             fontSize: 8,
             duration: 1.4,
@@ -3491,6 +4164,14 @@ export class TankGameEngine {
             this.score += 350;
             this.callbacks.onContractProgress?.('objectives', 1);
             soundEngine.playAchievement();
+            this.triggerRadioCallout(
+              'OPERACIONES',
+              `${base.label} asegurada. Suministro aliado activo.`,
+              'success',
+              `Copiado, ${base.label} asegurada bajo control aliado. Cambio.`,
+              'high',
+              'wingman'
+            );
             this.particles.spawnFloatingText(
               base.x,
               base.y,
@@ -3642,6 +4323,97 @@ export class TankGameEngine {
       }
     }
 
+    // FOB Siege Defense update
+    if (this.fobSiege && this.fobSiege.active) {
+      const fob = this.fobSiege;
+      if (fob.flash > 0) fob.flash = Math.max(0, fob.flash - dt);
+      if (fob.underAttackTimer > 0) fob.underAttackTimer = Math.max(0, fob.underAttackTimer - dt);
+
+      const defendersInZone = this.tanks.filter(
+        (t) => t.isPlayer && t.alive && !t.downed && Math.hypot(t.x - fob.x, t.y - fob.y) <= fob.radius
+      );
+      if (defendersInZone.length > 0 && fob.hp < fob.maxHp) {
+        fob.hp = Math.min(fob.maxHp, fob.hp + (4.5 + (defendersInZone.length - 1) * 2) * dt);
+      }
+
+      if (!this.sectorObjective.done) {
+        fob.remainingSec = Math.max(0, fob.remainingSec - dt);
+        fob.spawnTimer -= dt;
+        if (fob.spawnTimer <= 0 && fob.remainingSec > 3.5) {
+          fob.spawnTimer = 9.8;
+          fob.wavesSpawned++;
+          const scaling = getDifficultyEnemyScaling(this.difficulty, this.sector);
+          const farSpawns = [...this.map.enemySpawns]
+            .sort((a, b) => Math.hypot(b.x - fob.x, b.y - fob.y) - Math.hypot(a.x - fob.x, a.y - fob.y))
+            .slice(0, 4);
+          const waveSize = Math.min(3, 2 + (this.sector >= 8 ? 1 : 0));
+          for (let w = 0; w < waveSize; w++) {
+            const sp = farSpawns[w % Math.max(1, farSpawns.length)];
+            if (!sp) continue;
+            const tier = w === 0 && fob.wavesSpawned % 2 === 0
+              ? 'medic'
+              : pickEnemyTierForRoll(this.difficulty, this.sector, Math.random());
+            this.spawnEnemyTank(sp.x, sp.y, tier, scaling, w % 2 === 0 ? 1 : -1);
+            this.particles.spawnImpactDebris(sp.x, sp.y, 10, 0, -1, '#FB7185', 6);
+          }
+          this.triggerRadioCallout(
+            'RADAR · ASEDIO',
+            `Oleada de asalto #${fob.wavesSpawned} aproximándose a la base aliada.`,
+            'warn',
+            `Radar alerta, nueva columna hostil aproximándose a la base, cambio.`,
+            'normal',
+            'alert'
+          );
+          this.emitHudSnapshot();
+        }
+        if (fob.remainingSec <= 0) {
+          this.sectorObjective.done = true;
+          this.objectivesDone++;
+          this.score += 450;
+          const scrapBonus = Math.round(35 * this.doctrineMods.scrapMult);
+          this.sessionScrapEarned += scrapBonus;
+          this.callbacks.onScrapCollected(scrapBonus);
+          this.callbacks.onContractProgress?.('objectives', 1);
+          soundEngine.playAchievement();
+          this.triggerRadioCallout(
+            'MANDO · FOB',
+            `Asedio contenido. Elimina a los rezagados para abrir extracción.`,
+            'success',
+            `Aquí Mando, asedio repelido. Base aliada asegurada, eliminen rezagados. Cambio.`,
+            'high',
+            'command'
+          );
+          this.particles.spawnFloatingText(
+            fob.x,
+            fob.y,
+            28,
+            `¡BASE ASEGURADA! +450 / +${scrapBonus} CH.`,
+            '#34D399',
+            { fontSize: 10, isCritical: true, duration: 1.8 }
+          );
+          this.emitHudSnapshot();
+        }
+      }
+    }
+
+    // Tactical enemy smoke screens decay & subtle particle wisps
+    for (let i = this.smokeScreens.length - 1; i >= 0; i--) {
+      const sm = this.smokeScreens[i];
+      sm.ttl -= dt;
+      if (sm.ttl <= 0) {
+        this.smokeScreens.splice(i, 1);
+      } else if (Math.random() < 0.35) {
+        const ang = Math.random() * Math.PI * 2;
+        const dist = Math.random() * sm.r * 0.55;
+        this.particles.spawnSmokePuff(
+          sm.x + Math.cos(ang) * dist,
+          sm.y + Math.sin(ang) * dist,
+          8 + Math.random() * 10,
+          'rgba(148, 163, 184, 0.42)'
+        );
+      }
+    }
+
     // Projectiles & Interactive Environment
     this.updateArenaLiveSystems(dt);
     this.updateProjectiles(dt);
@@ -3659,6 +4431,84 @@ export class TankGameEngine {
 
     // Particles & Weather
     this.particles.update(dt, (wx, wy) => this.isSolidTileAt(wx, wy));
+
+    // Biome Ambient Audio & Dynamic Tank Tread Rumble
+    const p1Audio =
+      this.tanks.find((t) => t.isPlayer && !t.isBot && t.alive && !t.downed) ??
+      this.tanks.find((t) => t.isPlayer && t.alive);
+    const speedRatio =
+      p1Audio && p1Audio.grounded
+        ? Math.min(1, Math.hypot(p1Audio.vx, p1Audio.vy) / Math.max(1, p1Audio.speed))
+        : 0;
+    soundEngine.updateAmbientAndMovementAudio(
+      this.map.biome,
+      speedRatio,
+      !this.paused && !this.ended,
+      this.map.weather
+    );
+    if (!this.paused && !this.ended) {
+      this.ambientAccentTimer -= dt;
+      if (this.ambientAccentTimer <= 0) {
+        soundEngine.playBiomeWeatherAccent(this.map.biome, this.map.weather);
+        const stormy =
+          this.map.weather === 'rain' ||
+          this.map.weather === 'acid_rain' ||
+          this.map.weather === 'sandstorm' ||
+          this.map.weather === 'heavy_fog';
+        this.ambientAccentTimer = (stormy ? 4.5 : 8.5) + Math.random() * (stormy ? 4.5 : 6.5);
+      }
+      if (
+        this.map.weather === 'rain' ||
+        this.map.weather === 'acid_rain' ||
+        this.map.weather === 'sandstorm' ||
+        this.map.weather === 'heavy_fog'
+      ) {
+        this.distantThunderTimer -= dt;
+        if (this.distantThunderTimer <= 0) {
+          soundEngine.playDistantThunder();
+          this.distantThunderTimer = (this.mutatorMults.dynamicStorms ? 6.5 : 11.5) + Math.random() * 8.0;
+        }
+      }
+      if (this.mutatorMults.dynamicStorms && this.mode !== 'proving_grounds' && this.mode !== 'tutorial') {
+        this.dynamicWeatherTimer -= dt;
+        if (this.dynamicWeatherTimer <= 0) {
+          const pool: WeatherType[] =
+            this.map.biome === 'volcano' || this.map.biome === 'foundry'
+              ? ['ash', 'heavy_fog', 'clear', 'rain']
+              : this.map.biome === 'glacier'
+                ? ['snow', 'heavy_fog', 'clear']
+                : this.map.biome === 'desert' || this.map.biome === 'highway'
+                  ? ['sandstorm', 'clear', 'heavy_fog']
+                  : ['rain', 'acid_rain', 'heavy_fog', 'clear', 'fog'];
+          const choices = pool.filter((w) => w !== this.map.weather);
+          const next = choices[Math.floor(Math.random() * choices.length)] ?? 'rain';
+          this.map.weather = next;
+          this.particles.setWeather(next);
+          const labelMap: Record<WeatherType, string> = {
+            clear: 'CIELO DESPEJADO',
+            rain: 'TORMENTA EN CURSO',
+            acid_rain: 'LLUVIA ÁCIDA',
+            snow: 'VENTISCA ÁRTICA',
+            fog: 'NIEBLA DENSA',
+            heavy_fog: 'NIEBLA CERRADA',
+            sandstorm: 'TORMENTA DE ARENA',
+            ash: 'LLUVIA DE CENIZA',
+          };
+          this.triggerRadioCallout(
+            'METEO · TÁCTICO',
+            `Cambio climático: ${labelMap[next]}.`,
+            next === 'clear' ? 'info' : 'warn',
+            `Informe meteorológico: ${labelMap[next]} sobre el sector. Cambio.`,
+            'normal',
+            'command'
+          );
+          if (next === 'rain' || next === 'acid_rain' || next === 'sandstorm') {
+            soundEngine.playDistantThunder();
+          }
+          this.dynamicWeatherTimer = 18 + Math.random() * 11;
+        }
+      }
+    }
 
     // Check Portal / Sector Clear / Game Over
     this.evaluateSectorFlow(dt);
@@ -3722,9 +4572,18 @@ export class TankGameEngine {
         }
         return { moveX: 0, moveY: 0, jump: false, shoot: false, ability: false, aimAngle: null };
       }
-      const dz = 0.22;
-      let mx = Math.abs(gp.axes[0] ?? 0) > dz ? gp.axes[0] : 0;
-      let my = Math.abs(gp.axes[1] ?? 0) > dz ? gp.axes[1] : 0;
+      const dz = 0.16;
+      const rawLx = gp.axes[0] ?? 0;
+      const rawLy = gp.axes[1] ?? 0;
+      const leftMag = Math.hypot(rawLx, rawLy);
+      let mx = 0;
+      let my = 0;
+      if (leftMag > dz) {
+        const scaled = Math.min(1, (leftMag - dz) / (1 - dz));
+        const curve = scaled * (0.45 + 0.55 * scaled);
+        mx = (rawLx / leftMag) * curve;
+        my = (rawLy / leftMag) * curve;
+      }
       if (gp.buttons[12]?.pressed) my = -1;
       if (gp.buttons[13]?.pressed) my = 1;
       if (gp.buttons[14]?.pressed) mx = -1;
@@ -3732,8 +4591,12 @@ export class TankGameEngine {
 
       const rx = gp.axes[2] ?? 0;
       const ry = gp.axes[3] ?? 0;
-      const aimAngle = Math.hypot(rx, ry) > 0.3 ? Math.atan2(ry, rx) : null;
-      const shoot = Boolean(gp.buttons[7]?.pressed || gp.buttons[0]?.pressed);
+      const rightMag = Math.hypot(rx, ry);
+      const aimAngle = rightMag > 0.2 ? lerpAngle(tank.turretAngle, Math.atan2(ry, rx), Math.min(1, 22 * dt)) : null;
+      const rtBtn = gp.buttons[7];
+      const shoot = Boolean(
+        (rtBtn?.pressed && (rtBtn.value ?? 1) > 0.35) || gp.buttons[0]?.pressed
+      );
       const jumpNow = Boolean(gp.buttons[1]?.pressed || gp.buttons[5]?.pressed || gp.buttons[3]?.pressed);
       const jump = (jumpNow && !this.prevGamepadJump[cfg.id]) || tJump;
       this.prevGamepadJump[cfg.id] = jumpNow;
@@ -3743,8 +4606,8 @@ export class TankGameEngine {
       this.prevGamepadAbility[cfg.id] = abilityNow;
 
       return {
-        moveX: Math.abs(mx) > 0.05 ? mx : useTouch ? this.touchInput.moveX : 0,
-        moveY: Math.abs(my) > 0.05 ? my : useTouch ? this.touchInput.moveY : 0,
+        moveX: Math.hypot(mx, my) > 0.04 ? mx : useTouch ? this.touchInput.moveX : 0,
+        moveY: Math.hypot(mx, my) > 0.04 ? my : useTouch ? this.touchInput.moveY : 0,
         jump,
         shoot: shoot || (useTouch && this.touchInput.shoot),
         ability: gpAbilityEdge || tAbility || kbAbilityEdge,
@@ -3868,26 +4731,122 @@ export class TankGameEngine {
     this.emitHudSnapshot();
   }
 
+  private resolveBossWeakpointHit(
+    boss: TankEntity,
+    hitVx: number,
+    hitVy: number,
+    impactX?: number,
+    impactY?: number
+  ): { zone: BossWeakpointZone; isExposedHit: boolean; multiplier: number } | null {
+    if (boss.enemyTier !== 'boss') return null;
+    const phase = boss.bossPhase ?? (boss.bossPhase3 ? 3 : boss.bossEnraged ? 2 : 1);
+    const exposedWindow = (boss.bossWeakpointExposedTimer ?? 0) > 0;
+    const fwdX = Math.cos(boss.bodyAngle);
+    const fwdY = Math.sin(boss.bodyAngle);
+    const rightX = -fwdY;
+    const rightY = fwdX;
+
+    let zone: BossWeakpointZone = 'rear';
+    let isRearArc = false;
+    const speed = Math.hypot(hitVx, hitVy);
+    const nvx = speed > 0.001 ? hitVx / speed : fwdX;
+    const nvy = speed > 0.001 ? hitVy / speed : fwdY;
+    const fwdDot = nvx * fwdX + nvy * fwdY;
+
+    if (fwdDot > 0.36) {
+      zone = 'rear';
+      isRearArc = true;
+    } else if (impactX !== undefined && impactY !== undefined) {
+      const ox = impactX - boss.x;
+      const oy = impactY - boss.y;
+      const sideCoord = ox * rightX + oy * rightY;
+      const backCoord = ox * fwdX + oy * fwdY;
+      if (backCoord < -boss.radius * 0.35) {
+        zone = 'rear';
+        isRearArc = true;
+      } else {
+        zone = sideCoord < 0 ? 'left' : 'right';
+      }
+    } else {
+      const sideDot = -nvx * rightX + -nvy * rightY;
+      zone = sideDot < 0 ? 'left' : 'right';
+    }
+
+    const nodeExposed =
+      zone === 'rear'
+        ? exposedWindow || phase >= 3 || isRearArc
+        : exposedWindow || phase >= 2;
+
+    if (zone === 'rear') {
+      boss.bossWpFlashRear = Math.max(boss.bossWpFlashRear ?? 0, nodeExposed ? 0.68 : 0.28);
+    } else if (zone === 'left') {
+      boss.bossWpFlashLeft = Math.max(boss.bossWpFlashLeft ?? 0, nodeExposed ? 0.68 : 0.24);
+    } else {
+      boss.bossWpFlashRight = Math.max(boss.bossWpFlashRight ?? 0, nodeExposed ? 0.68 : 0.24);
+    }
+
+    const multiplier =
+      zone === 'rear'
+        ? exposedWindow || phase >= 3
+          ? 1.65
+          : 1.32
+        : nodeExposed
+          ? 1.48
+          : 1.0;
+
+    return {
+      zone,
+      isExposedHit: nodeExposed && multiplier > 1.05,
+      multiplier,
+    };
+  }
+
+  private getBossTelegraphLabel(kind: BossSpecialKind): string {
+    switch (kind) {
+      case 'mine_barrage':
+        return '⚠ CAMPO DE MINAS';
+      case 'mortar_rain':
+        return '⚠ LLUVIA DE MORTEROS';
+      case 'spiral_ring':
+        return '⚠ ESPIRAL DE ASEDIO';
+      case 'shock_slam':
+        return '⚠ ONDA SÍSMICA';
+      case 'sweep_laser':
+        return '⚠ LÁSER DE BARRIDO';
+      case 'rocket_barrage':
+        return '⚠ SALVA DE COHETES';
+    }
+  }
+
+  private pickBossSpecialKind(boss: TankEntity, signature: BossSpecialKind): BossSpecialKind {
+    const phase = boss.bossPhase ?? (boss.bossPhase3 ? 3 : boss.bossEnraged ? 2 : 1);
+    const step = boss.bossSpecialStep ?? 0;
+    boss.bossSpecialStep = step + 1;
+    if (phase === 1) return step % 2 === 1 ? 'rocket_barrage' : signature;
+    if (phase === 2) {
+      return step % 3 === 0 ? signature : step % 3 === 1 ? 'rocket_barrage' : 'shock_slam';
+    }
+    // Phase 3 rotates dynamically across signature + sweeping rocket barrage + seismic slam + heavy barrage/laser
+    const cycle: BossSpecialKind[] = [
+      signature,
+      'rocket_barrage',
+      'shock_slam',
+      signature === 'sweep_laser' ? 'spiral_ring' : 'sweep_laser',
+      'mortar_rain',
+    ];
+    return cycle[step % cycle.length];
+  }
+
   private updateBossSpecialAttack(boss: TankEntity, dt: number): void {
     const variant = boss.bossVariant ?? resolveBossTrophyId(this.sector);
     const profile = BOSS_ATTACK_PROFILES[variant];
+    const phase = boss.bossPhase ?? (boss.bossPhase3 ? 3 : boss.bossEnraged ? 2 : 1);
 
-    // Active MK-12 Telegraph & Sweeping Laser Beam
-    if (boss.bossLaserTelegraph && boss.bossLaserTelegraph > 0) {
-      boss.bossLaserTelegraph = Math.max(0, boss.bossLaserTelegraph - dt);
-      if (boss.bossLaserTelegraph === 0) {
-        boss.bossLaserActive = boss.bossEnraged ? 1.55 : 1.25;
-        boss.bossLaserHitCooldown = 0;
-        soundEngine.playLaserCannon(true, 1.25);
-        this.postProcessor.triggerImpact('heavy', Math.cos(boss.turretAngle), Math.sin(boss.turretAngle));
-      }
-      return;
-    }
-
+    // 1. Active Sweeping Laser Beam
     if (boss.bossLaserActive && boss.bossLaserActive > 0) {
       boss.bossLaserActive = Math.max(0, boss.bossLaserActive - dt);
       const sweepDir = boss.bossLaserSweepDir ?? 1;
-      const sweepSpeed = boss.bossEnraged ? 1.05 : 0.82;
+      const sweepSpeed = phase === 3 ? 1.24 : phase === 2 ? 1.06 : 0.85;
       boss.turretAngle = normalizeAngle(boss.turretAngle + sweepDir * sweepSpeed * dt);
       if (boss.bossLaserHitCooldown && boss.bossLaserHitCooldown > 0) {
         boss.bossLaserHitCooldown -= dt;
@@ -3905,11 +4864,11 @@ export class TankGameEngine {
           const proj = vx * lx + vy * ly;
           if (proj < 20 || proj > 440) continue;
           const perp = Math.abs(vx * -ly + vy * lx);
-          if (perp <= t.radius + 9) {
-            boss.bossLaserHitCooldown = 0.28;
+          if (perp <= t.radius + 10) {
+            boss.bossLaserHitCooldown = 0.25;
             this.applyDamage(
               t,
-              Math.round(boss.damage * 0.72),
+              Math.round(boss.damage * (phase === 3 ? 0.82 : 0.72)),
               boss.id,
               lx,
               ly,
@@ -3921,111 +4880,333 @@ export class TankGameEngine {
           }
         }
       }
+      if (boss.bossLaserActive === 0) {
+        boss.bossWeakpointExposedTimer = 4.5;
+        this.particles.spawnFloatingText(boss.x, boss.y, boss.z + 34, '¡NÚCLEOS EXPUESTOS!', '#FACC15', {
+          fontSize: 9,
+          isCritical: true,
+          duration: 1.25,
+        });
+      }
       return;
     }
 
+    // 2. Active Unified 3D Special Attack Telegraph Window
+    if (boss.bossSpecialTelegraph) {
+      const tg = boss.bossSpecialTelegraph;
+      tg.timer = Math.max(0, tg.timer - dt);
+      if (tg.kind === 'shock_slam' || tg.kind === 'sweep_laser') {
+        boss.vx *= 0.72;
+        boss.vy *= 0.72;
+      }
+      if (tg.kind === 'spiral_ring') {
+        tg.angle = normalizeAngle(tg.angle + dt * (phase === 3 ? 0.9 : 0.5));
+      }
+      if (tg.timer > 0) return;
+
+      // Telegraph complete -> unleash telegraphed attack!
+      boss.bossSpecialTelegraph = null;
+      boss.bossLaserTelegraph = 0;
+
+      if (tg.kind === 'mine_barrage' && tg.targets) {
+        for (const mPos of tg.targets) {
+          this.mines.push({
+            id: this.nextEntityId++,
+            ownerId: boss.id,
+            fromPlayer: false,
+            x: mPos.x,
+            y: mPos.y,
+            armTimer: 0.55,
+            life: 16,
+            radius: 58,
+            damage: Math.round(boss.damage * 1.12),
+          });
+          this.particles.spawnImpactDebris(mPos.x, mPos.y, 4, 0, -1, '#F59E0B', 5);
+        }
+        soundEngine.playPickup('armor');
+        boss.bossWeakpointExposedTimer = 3.8;
+      } else if (tg.kind === 'mortar_rain' && tg.targets) {
+        const mortarG = GRAVITY * 0.72 * this.mutatorMults.gravityMult;
+        const startZ = boss.z + 20;
+        for (let i = 0; i < tg.targets.length; i++) {
+          const pos = tg.targets[i];
+          const flightT = 0.85 + i * 0.11;
+          this.projectiles.push({
+            id: this.nextEntityId++,
+            ownerId: boss.id,
+            fromPlayer: false,
+            weapon: 'mortar',
+            x: boss.x,
+            y: boss.y,
+            z: startZ,
+            vx: (pos.x - boss.x) / flightT,
+            vy: (pos.y - boss.y) / flightT,
+            vz: (0.5 * mortarG * flightT * flightT - startZ) / flightT,
+            targetX: pos.x,
+            targetY: pos.y,
+            blastRadius: pos.r,
+            radius: 6.5,
+            damage: Math.round(boss.damage * 1.18),
+            bouncesLeft: 0,
+            bouncedOnce: false,
+            color: '#FDE047',
+            life: flightT + 0.45,
+            isMortar: true,
+            isHighEnergy: true,
+          });
+        }
+        boss.recoil = Math.max(boss.recoil, 4.2);
+        soundEngine.playShot('boss');
+        boss.bossWeakpointExposedTimer = 3.9;
+      } else if (tg.kind === 'rocket_barrage' && tg.targets) {
+        const rocketG = GRAVITY * 0.62 * this.mutatorMults.gravityMult;
+        const startZ = boss.z + 24;
+        for (let i = 0; i < tg.targets.length; i++) {
+          const pos = tg.targets[i];
+          const sideSign = i % 2 === 0 ? -1 : 1;
+          const ox = Math.cos(boss.turretAngle + (Math.PI / 2) * sideSign) * 18;
+          const oy = Math.sin(boss.turretAngle + (Math.PI / 2) * sideSign) * 18;
+          const flightT = 0.68 + i * 0.085;
+          this.projectiles.push({
+            id: this.nextEntityId++,
+            ownerId: boss.id,
+            fromPlayer: false,
+            weapon: 'mortar',
+            x: boss.x + ox,
+            y: boss.y + oy,
+            z: startZ,
+            vx: (pos.x - (boss.x + ox)) / flightT,
+            vy: (pos.y - (boss.y + oy)) / flightT,
+            vz: (0.5 * rocketG * flightT * flightT - startZ) / flightT,
+            targetX: pos.x,
+            targetY: pos.y,
+            blastRadius: pos.r,
+            radius: 5.5,
+            damage: Math.round(boss.damage * 0.96),
+            bouncesLeft: 0,
+            bouncedOnce: false,
+            color: i % 2 === 0 ? '#F43F5E' : '#FB923C',
+            trailColor: '#FDBA74',
+            life: flightT + 0.4,
+            isMortar: true,
+            isHighEnergy: true,
+          });
+        }
+        boss.recoil = Math.max(boss.recoil, 4.6);
+        soundEngine.playRocketLaunch();
+        this.postProcessor.triggerImpact('heavy', 0, 1);
+        boss.bossWeakpointExposedTimer = 4.2;
+      } else if (tg.kind === 'spiral_ring') {
+        const count = tg.count ?? 10;
+        const waves = phase >= 2 ? 2 : 1;
+        for (let w = 0; w < waves; w++) {
+          const offset = w * (Math.PI / count);
+          for (let i = 0; i < count; i++) {
+            const ang = tg.angle + offset + (Math.PI * 2 * i) / count;
+            this.spawnProjectile(
+              boss,
+              boss.x + Math.cos(ang) * (28 + w * 14),
+              boss.y + Math.sin(ang) * (28 + w * 14),
+              boss.z + 8,
+              ang,
+              w === 0 ? '#FB923C' : '#F43F5E',
+              true
+            );
+          }
+        }
+        boss.recoil = Math.max(boss.recoil, 4.5);
+        soundEngine.playShot('plasma');
+        this.postProcessor.triggerImpact('heavy', 0, 1);
+        boss.bossWeakpointExposedTimer = 3.9;
+      } else if (tg.kind === 'shock_slam') {
+        const slamR = tg.radius ?? 165;
+        this.bossPhaseWaves.push({
+          x: boss.x,
+          y: boss.y,
+          r: 22,
+          maxR: slamR,
+          color: '#F97316',
+          ttl: 0.65,
+          maxTtl: 0.65,
+        });
+        this.particles.spawnImpactDebris(boss.x, boss.y, 10, 0, -1, '#F97316', 14);
+        this.enqueue3DEffect({
+          kind: 'rubble',
+          x: boss.x,
+          y: boss.y,
+          z: 8,
+          radius: 42,
+          color: '#F97316',
+          rubbleMat: 'tank',
+          big: true,
+        });
+        soundEngine.playExplosion(true);
+        this.postProcessor.triggerImpact('explosion', 0, 1);
+        for (const t of this.tanks) {
+          if (!t.isPlayer || !t.alive || t.downed || t.falling) continue;
+          if (t.dashTimer > 0 || t.z >= 18) continue;
+          const dist = Math.hypot(t.x - boss.x, t.y - boss.y);
+          if (dist <= slamR + t.radius) {
+            const ang = Math.atan2(t.y - boss.y, t.x - boss.x);
+            t.vx += Math.cos(ang) * 240;
+            t.vy += Math.sin(ang) * 240;
+            this.applyDamage(
+              t,
+              Math.round(boss.damage * (phase === 3 ? 1.15 : 0.95)),
+              boss.id,
+              Math.cos(ang),
+              Math.sin(ang),
+              true,
+              'boss_cannon',
+              true
+            );
+          }
+        }
+        boss.bossWeakpointExposedTimer = 4.5;
+      } else {
+        // sweep_laser
+        boss.bossLaserStartAngle = tg.angle;
+        boss.turretAngle = tg.angle;
+        boss.bossLaserSweepDir = tg.sweepDir ?? 1;
+        boss.bossLaserActive = phase === 3 ? 1.7 : phase === 2 ? 1.5 : 1.25;
+        boss.bossLaserHitCooldown = 0;
+        soundEngine.playLaserCannon(true, 1.25);
+        this.postProcessor.triggerImpact('heavy', Math.cos(boss.turretAngle), Math.sin(boss.turretAngle));
+      }
+      return;
+    }
+
+    // 3. Cooldown countdown & Start next Telegraphed Boss Special
     boss.bossSpecialTimer = (boss.bossSpecialTimer ?? profile.cooldownSec) - dt;
     if (boss.bossSpecialTimer > 0) return;
 
-    const cdMult = this.difficulty === 'cadet' ? 1.35 : this.difficulty === 'elite' ? 0.82 : 1.0;
+    const cdMult =
+      (this.difficulty === 'cadet' ? 1.32 : this.difficulty === 'elite' ? 0.8 : 1.0) *
+      (phase === 3 ? 0.78 : 1.0);
     boss.bossSpecialTimer = (boss.bossEnraged ? profile.enragedCooldownSec : profile.cooldownSec) * cdMult;
 
-    this.particles.spawnFloatingText(boss.x, boss.y, boss.z + 32, profile.label, profile.accentColor, {
+    const kind = this.pickBossSpecialKind(boss, profile.specialKind as BossSpecialKind);
+    const label = this.getBossTelegraphLabel(kind);
+
+    this.particles.spawnFloatingText(boss.x, boss.y, boss.z + 34, label, profile.accentColor, {
       fontSize: 9,
       isCritical: true,
-      duration: 1.25,
-      vz: 26,
+      duration: 1.15,
+      vz: 24,
     });
+    soundEngine.playChargeShot('ready');
 
-    if (profile.specialKind === 'mine_barrage') {
-      // MK-3: Deploy 3 rotating proximity mines around boss
-      const count = boss.bossEnraged ? 4 : 3;
+    if (kind === 'mine_barrage') {
+      const count = phase === 3 ? 6 : phase === 2 ? 4 : 3;
+      const targets: { x: number; y: number; r: number }[] = [];
       for (let i = 0; i < count; i++) {
         const ang = boss.bodyAngle + (Math.PI * 2 * i) / count;
-        const dist = 56;
-        const mx = Math.max(40, Math.min(this.map.width - 40, boss.x + Math.cos(ang) * dist));
-        const my = Math.max(40, Math.min(this.map.height - 40, boss.y + Math.sin(ang) * dist));
-        this.mines.push({
-          id: this.nextEntityId++,
-          ownerId: boss.id,
-          fromPlayer: false,
-          x: mx,
-          y: my,
-          armTimer: 0.65,
-          life: 16,
-          radius: 56,
-          damage: Math.round(boss.damage * 1.1),
+        const dist = 62 + (i % 2) * 20;
+        targets.push({
+          x: Math.max(40, Math.min(this.map.width - 40, boss.x + Math.cos(ang) * dist)),
+          y: Math.max(40, Math.min(this.map.height - 40, boss.y + Math.sin(ang) * dist)),
+          r: 44,
         });
       }
-      soundEngine.playPickup('armor');
-    } else if (profile.specialKind === 'mortar_rain') {
-      // MK-6: Lob 3 parabolic mortar shells targeting player zone
-      const targets = this.tanks.filter((t) => t.isPlayer && t.alive && !t.downed);
-      const shots = boss.bossEnraged ? 4 : 3;
+      boss.bossSpecialTelegraph = {
+        kind,
+        timer: 0.85,
+        maxTimer: 0.85,
+        angle: boss.bodyAngle,
+        targets,
+        label,
+      };
+    } else if (kind === 'mortar_rain') {
+      const playerTargets = this.tanks.filter((t) => t.isPlayer && t.alive && !t.downed);
+      const shots = phase === 3 ? 6 : phase === 2 ? 4 : 3;
+      const targets: { x: number; y: number; r: number }[] = [];
       for (let i = 0; i < shots; i++) {
-        const tg = targets[i % Math.max(1, targets.length)];
-        const jitterX = (Math.random() - 0.5) * 90;
-        const jitterY = (Math.random() - 0.5) * 90;
-        const tx = Math.max(
-          42,
-          Math.min(this.map.width - 42, (tg ? tg.x + tg.vx * 0.35 : boss.x + Math.cos(boss.turretAngle) * 180) + jitterX)
-        );
-        const ty = Math.max(
-          42,
-          Math.min(this.map.height - 42, (tg ? tg.y + tg.vy * 0.35 : boss.y + Math.sin(boss.turretAngle) * 180) + jitterY)
-        );
-        const flightT = 1.05 + i * 0.14;
-        const mortarG = GRAVITY * 0.72 * this.mutatorMults.gravityMult;
-        const startZ = boss.z + 18;
-        this.projectiles.push({
-          id: this.nextEntityId++,
-          ownerId: boss.id,
-          fromPlayer: false,
-          weapon: 'mortar',
-          x: boss.x,
-          y: boss.y,
-          z: startZ,
-          vx: (tx - boss.x) / flightT,
-          vy: (ty - boss.y) / flightT,
-          vz: (0.5 * mortarG * flightT * flightT - startZ) / flightT,
-          targetX: tx,
-          targetY: ty,
-          blastRadius: 52,
-          radius: 6,
-          damage: Math.round(boss.damage * 1.15),
-          bouncesLeft: 0,
-          bouncedOnce: false,
-          color: '#FDE047',
-          life: flightT + 0.45,
-          isMortar: true,
-          isHighEnergy: true,
+        const tg = playerTargets[i % Math.max(1, playerTargets.length)];
+        const jitterX = (Math.random() - 0.5) * 95;
+        const jitterY = (Math.random() - 0.5) * 95;
+        targets.push({
+          x: Math.max(
+            42,
+            Math.min(this.map.width - 42, (tg ? tg.x + tg.vx * 0.45 : boss.x + Math.cos(boss.turretAngle) * 180) + jitterX)
+          ),
+          y: Math.max(
+            42,
+            Math.min(this.map.height - 42, (tg ? tg.y + tg.vy * 0.45 : boss.y + Math.sin(boss.turretAngle) * 180) + jitterY)
+          ),
+          r: phase === 3 ? 58 : 52,
         });
       }
-      soundEngine.playShot('boss');
-    } else if (profile.specialKind === 'spiral_ring') {
-      // MK-9: Radial burst of bouncing high-energy shells
-      const count = boss.bossEnraged ? 12 : 9;
+      boss.bossSpecialTelegraph = {
+        kind,
+        timer: 0.95,
+        maxTimer: 0.95,
+        angle: boss.turretAngle,
+        targets,
+        label,
+      };
+    } else if (kind === 'spiral_ring') {
+      const count = phase === 3 ? 14 : phase === 2 ? 11 : 9;
+      boss.bossSpecialTelegraph = {
+        kind,
+        timer: 0.9,
+        maxTimer: 0.9,
+        angle: boss.turretAngle,
+        count,
+        label,
+      };
+    } else if (kind === 'shock_slam') {
+      const radius = phase === 3 ? 185 : 155;
+      boss.bossSpecialTelegraph = {
+        kind,
+        timer: 0.95,
+        maxTimer: 0.95,
+        angle: boss.bodyAngle,
+        radius,
+        label,
+      };
+    } else if (kind === 'rocket_barrage') {
+      const playerTargets = this.tanks.filter((t) => t.isPlayer && t.alive && !t.downed);
+      const primary = playerTargets[0];
+      const baseX = primary ? primary.x + primary.vx * 0.42 : boss.x + Math.cos(boss.turretAngle) * 190;
+      const baseY = primary ? primary.y + primary.vy * 0.42 : boss.y + Math.sin(boss.turretAngle) * 190;
+      const sweepAng = boss.turretAngle + Math.PI * 0.5;
+      const count = phase === 3 ? 9 : phase === 2 ? 7 : 5;
+      const targets: { x: number; y: number; r: number }[] = [];
       for (let i = 0; i < count; i++) {
-        const ang = boss.turretAngle + (Math.PI * 2 * i) / count;
-        this.spawnProjectile(
-          boss,
-          boss.x + Math.cos(ang) * 28,
-          boss.y + Math.sin(ang) * 28,
-          boss.z + 8,
-          ang,
-          '#FB923C',
-          true
-        );
+        const offset = (i - (count - 1) * 0.5) * 44;
+        const depthJitter = ((i % 2 === 0 ? 1 : -1) * 26);
+        targets.push({
+          x: Math.max(44, Math.min(this.map.width - 44, baseX + Math.cos(sweepAng) * offset + Math.cos(boss.turretAngle) * depthJitter)),
+          y: Math.max(44, Math.min(this.map.height - 44, baseY + Math.sin(sweepAng) * offset + Math.sin(boss.turretAngle) * depthJitter)),
+          r: 42,
+        });
       }
-      soundEngine.playShot('plasma');
-      this.postProcessor.triggerImpact('heavy', 0, 1);
+      boss.bossSpecialTelegraph = {
+        kind,
+        timer: 0.92,
+        maxTimer: 0.92,
+        angle: boss.turretAngle,
+        targets,
+        label,
+      };
     } else {
-      // MK-12: Telegraph then sweep a devastating laser beam across an arc
-      boss.bossLaserStartAngle = boss.turretAngle - 0.55;
-      boss.turretAngle = boss.bossLaserStartAngle;
-      boss.bossLaserSweepDir = Math.random() < 0.5 ? 1 : -1;
-      boss.bossLaserTelegraph = 0.9;
-      soundEngine.playChargeShot('ready');
+      // sweep_laser
+      const sweepDir: 1 | -1 = Math.random() < 0.5 ? 1 : -1;
+      const sweepArc = phase === 3 ? 1.55 : phase === 2 ? 1.3 : 1.05;
+      const startAng = normalizeAngle(boss.turretAngle - sweepDir * sweepArc * 0.5);
+      boss.bossLaserStartAngle = startAng;
+      boss.turretAngle = startAng;
+      boss.bossLaserSweepDir = sweepDir;
+      boss.bossLaserTelegraph = 1.0;
+      boss.bossSpecialTelegraph = {
+        kind: 'sweep_laser',
+        timer: 1.0,
+        maxTimer: 1.0,
+        angle: startAng,
+        sweepArc,
+        sweepDir,
+        label,
+      };
     }
   }
 
@@ -4095,6 +5276,27 @@ export class TankGameEngine {
         };
       }
     }
+    if (
+      !tank.isPlayer &&
+      !tank.isWingman &&
+      tank.enemyTier !== 'repair_drone' &&
+      this.fobSiege &&
+      this.fobSiege.active &&
+      !this.sectorObjective.done
+    ) {
+      const df = Math.hypot(this.fobSiege.x - tank.x, this.fobSiege.y - tank.y);
+      if (df < bestDist * 0.95 || (tank.id % 3 === 0 && df < 520)) {
+        bestDist = df;
+        nearest = {
+          id: -998,
+          x: this.fobSiege.x,
+          y: this.fobSiege.y,
+          z: 0,
+          vx: 0,
+          vy: 0,
+        };
+      }
+    }
 
     const diff = DIFFICULTY_META[this.difficulty];
     const isEnemyUnit = !tank.isPlayer && !tank.isWingman;
@@ -4154,6 +5356,25 @@ export class TankGameEngine {
     const patrolRoute =
       isEnemyUnit && tank.patrolRouteIdx !== undefined ? patrolRoutes[tank.patrolRouteIdx] : undefined;
 
+    const protectedMedic =
+      isEnemyUnit &&
+      tank.squadRole !== 'support' &&
+      tank.enemyTier !== 'turret_bunker' &&
+      tank.enemyTier !== 'kamikaze' &&
+      tank.enemyTier !== 'boss' &&
+      nearest.id > -900
+        ? this.tanks.find(
+            (m) =>
+              !this.isAlliedTeam(m) &&
+              m.alive &&
+              !m.dying &&
+              m.id !== tank.id &&
+              (m.enemyTier === 'medic' || m.enemyTier === 'repair_drone') &&
+              Math.hypot(m.x - tank.x, m.y - tank.y) <= 230 &&
+              Math.hypot(m.x - nearest.x, m.y - nearest.y) <= 290
+          )
+        : undefined;
+
     if (tank.enemyTier === 'turret_bunker' || tank.speed <= 0) {
       moveX = 0;
       moveY = 0;
@@ -4187,6 +5408,21 @@ export class TankGameEngine {
       // Rush relentlessly toward nearest target
       moveX = Math.cos(rawAngle);
       moveY = Math.sin(rawAngle);
+    } else if (protectedMedic) {
+      // Escort & bodyguard positioning between allied medic/drone and player threat
+      const shieldAngle = Math.atan2(nearest.y - protectedMedic.y, nearest.x - protectedMedic.x);
+      const guardX = protectedMedic.x + Math.cos(shieldAngle) * 44;
+      const guardY = protectedMedic.y + Math.sin(shieldAngle) * 44;
+      const gd = Math.hypot(guardX - tank.x, guardY - tank.y);
+      if (gd > 14) {
+        const dirG = Math.atan2(guardY - tank.y, guardX - tank.x);
+        moveX = Math.cos(dirG);
+        moveY = Math.sin(dirG);
+      } else {
+        const perp = shieldAngle + (Math.PI / 2) * tank.aiStrafeDir;
+        moveX = Math.cos(perp) * 0.5;
+        moveY = Math.sin(perp) * 0.5;
+      }
     } else if (patrolRoute && patrolRoute.waypoints.length > 0 && bestDist > effectiveSightRange * 1.1) {
       // Cruise along mega-sector patrol roads until spotting an allied unit
       const wpIdx = tank.patrolWpIdx ?? 0;
@@ -4208,6 +5444,30 @@ export class TankGameEngine {
       const flank = rawAngle + (Math.PI / 2.4) * tank.aiStrafeDir;
       moveX = Math.cos(flank);
       moveY = Math.sin(flank);
+    } else if (isEnemyUnit && tank.squadRole === 'flanker' && bestDist > 88) {
+      // Coordinated Squad Pincer Flanking: steer around player turret blind spot
+      const targetTurret = 'turretAngle' in nearest ? (nearest as TankEntity).turretAngle : rawAngle + Math.PI;
+      const flankSide = tank.id % 2 === 0 ? 1 : -1;
+      const flankAngle = targetTurret + flankSide * 2.28;
+      const orbitDist = Math.max(88, preferredDist * 0.82);
+      const goalX = nearest.x + Math.cos(flankAngle) * orbitDist;
+      const goalY = nearest.y + Math.sin(flankAngle) * orbitDist;
+      const dirToFlank = Math.atan2(goalY - tank.y, goalX - tank.x);
+      moveX = Math.cos(dirToFlank);
+      moveY = Math.sin(dirToFlank);
+    } else if (isEnemyUnit && tank.squadRole === 'suppressor') {
+      const supDist = preferredDist + 36;
+      if (bestDist > supDist + 28) {
+        moveX = Math.cos(rawAngle) * 0.85;
+        moveY = Math.sin(rawAngle) * 0.85;
+      } else if (bestDist < supDist - 30) {
+        moveX = -Math.cos(rawAngle);
+        moveY = -Math.sin(rawAngle);
+      } else {
+        const perp = rawAngle + (Math.PI / 2) * tank.aiStrafeDir;
+        moveX = Math.cos(perp) * 0.72;
+        moveY = Math.sin(perp) * 0.72;
+      }
     } else if (bestDist > preferredDist + 35) {
       moveX = Math.cos(rawAngle);
       moveY = Math.sin(rawAngle);
@@ -4220,6 +5480,31 @@ export class TankGameEngine {
       moveY = Math.sin(perp) * 0.9;
     }
 
+    // Squad Spacing & Hazard Avoidance: prevent enemies clumping and steer around burning napalm
+    if (isEnemyUnit && tank.speed > 0 && tank.enemyTier !== 'turret_bunker') {
+      for (const ally of this.tanks) {
+        if (ally.id === tank.id || !ally.alive || ally.dying || this.isAlliedTeam(ally)) continue;
+        const adx = tank.x - ally.x;
+        const ady = tank.y - ally.y;
+        const ad = Math.hypot(adx, ady);
+        const minSpace = tank.radius + ally.radius + 18;
+        if (ad > 0.5 && ad < minSpace) {
+          const push = (minSpace - ad) / minSpace;
+          moveX += (adx / ad) * push * 0.85;
+          moveY += (ady / ad) * push * 0.85;
+        }
+      }
+      for (const nz of this.napalmZones) {
+        const ndx = tank.x - nz.x;
+        const ndy = tank.y - nz.y;
+        const nd = Math.hypot(ndx, ndy);
+        if (nd > 0.5 && nd < nz.r + 22) {
+          moveX += (ndx / nd) * 1.15;
+          moveY += (ndy / nd) * 1.15;
+        }
+      }
+    }
+
     let jump = false;
 
     // Incoming projectile evasion (Veteran / Elite, skipped by stationary turret & kamikaze rushers)
@@ -4230,7 +5515,20 @@ export class TankGameEngine {
       tank.enemyTier !== 'kamikaze'
     ) {
       for (const proj of this.projectiles) {
-        if (!proj.fromPlayer || proj.isMortar) continue;
+        if (!proj.fromPlayer) continue;
+        // Evade incoming player mortar/rocket landing rings!
+        if (proj.isMortar && proj.targetX !== undefined && proj.targetY !== undefined) {
+          const mdx = tank.x - proj.targetX;
+          const mdy = tank.y - proj.targetY;
+          const md = Math.hypot(mdx, mdy);
+          const safeR = (proj.blastRadius ?? 48) + tank.radius + 14;
+          if (md > 0.5 && md < safeR) {
+            moveX = mdx / md;
+            moveY = mdy / md;
+            break;
+          }
+          continue;
+        }
         const rx = tank.x - proj.x;
         const ry = tank.y - proj.y;
         const projDist = Math.hypot(rx, ry);
@@ -4337,6 +5635,11 @@ export class TankGameEngine {
     for (const t of this.tanks) {
       if (!t.alive || t.downed || t.falling || t.dying || t.id === tank.id) continue;
       if (!this.isVersusMode() && this.isAlliedTeam(t)) continue;
+      // Tactical enemy smoke conceals units inside from auto-aim lock-on
+      const maskedBySmoke =
+        !this.isAlliedTeam(t) &&
+        this.smokeScreens.some((sm) => Math.hypot(t.x - sm.x, t.y - sm.y) <= sm.r);
+      if (maskedBySmoke) continue;
       candidates.push({ x: t.x, y: t.y, z: t.z, vx: t.vx, vy: t.vy });
     }
 
@@ -4504,7 +5807,11 @@ export class TankGameEngine {
   private fireTankWeapon(tank: TankEntity, charged = false): void {
     const turboMult = tank.turboTimer > 0 ? 1.45 : 1;
     const rapidPerk = tank.isPlayer && this.hasPerk('rapid_reload') ? 1.18 : 1;
-    tank.fireCooldown = (charged ? 1.25 : 1) / (tank.fireRate * turboMult * rapidPerk);
+    const cryoFireMult = tank.cryoTimer && tank.cryoTimer > 0 ? 0.55 : 1;
+    const streakFireBoost =
+      tank.isPlayer && this.combo >= 3 ? getStreakTierInfo(this.combo, this.mode).fireRateBoost : 1;
+    tank.fireCooldown =
+      (charged ? 1.25 : 1) / (tank.fireRate * turboMult * rapidPerk * cryoFireMult * streakFireBoost);
     if (tank.isPlayer && !tank.isBot) {
       this.getOrCreateMatchStats(tank.id).shotsFired++;
     }
@@ -4630,6 +5937,190 @@ export class TankGameEngine {
                   ? '#E879F9'
                   : '#F87171';
     this.spawnProjectile(tank, mx, my, projZ, angle, projColor, isHighEnergyShot || isArc, charged);
+  }
+
+  private updateEnemyRocketPods(tank: TankEntity, dt: number): void {
+    tank.enemyPodRecoil = Math.max(0, (tank.enemyPodRecoil ?? 0) - dt * 3.6);
+    const isN54 =
+      tank.enemyTier === 'heavy' ||
+      tank.enemyTier === 'gatling' ||
+      tank.enemyTier === 'mortar';
+    const isG15 = tank.enemyTier === 'grunt';
+    if (!isN54 && !isG15) return;
+
+    // Telegraph phase: wait for warning ring countdown before firing arcing rockets!
+    if (tank.enemyPodTelegraph && tank.enemyPodTelegraph > 0) {
+      tank.enemyPodTelegraph -= dt;
+      if (tank.enemyPodTelegraph <= 0 && tank.enemyPodTargets && tank.enemyPodTargets.length > 0) {
+        const g = GRAVITY * 0.64 * this.mutatorMults.gravityMult;
+        const startZ = tank.z + (isN54 ? 22 : 16);
+        const podColor = isN54 ? '#F59E0B' : '#EF4444';
+        for (let i = 0; i < tank.enemyPodTargets.length; i++) {
+          const tgt = tank.enemyPodTargets[i];
+          const sideSign = i % 2 === 0 ? -1 : 1;
+          const ox = Math.cos(tank.turretAngle + (Math.PI / 2) * sideSign) * (isN54 ? 10 : 12);
+          const oy = Math.sin(tank.turretAngle + (Math.PI / 2) * sideSign) * (isN54 ? 10 : 12);
+          const flightT = 0.72 + i * 0.1;
+          this.projectiles.push({
+            id: this.nextEntityId++,
+            ownerId: tank.id,
+            fromPlayer: false,
+            weapon: 'mortar',
+            x: tank.x + ox,
+            y: tank.y + oy,
+            z: startZ,
+            vx: (tgt.x - (tank.x + ox)) / flightT,
+            vy: (tgt.y - (tank.y + oy)) / flightT,
+            vz: (0.5 * g * flightT * flightT - startZ) / flightT,
+            targetX: tgt.x,
+            targetY: tgt.y,
+            blastRadius: tgt.r,
+            radius: isN54 ? 4.4 : 3.8,
+            damage: Math.round(tank.damage * (isN54 ? 0.92 : 0.78)),
+            bouncesLeft: 0,
+            bouncedOnce: false,
+            color: podColor,
+            trailColor: '#FDBA74',
+            life: flightT + 0.35,
+            isMortar: true,
+            isHighEnergy: true,
+          });
+        }
+        tank.recoil = Math.max(tank.recoil, 2.8);
+        tank.enemyPodRecoil = 1.0;
+        soundEngine.playRocketLaunch();
+        tank.enemyPodTargets = undefined;
+      }
+      return;
+    }
+
+    if (tank.enemyPodCooldown === undefined) {
+      tank.enemyPodCooldown = (isN54 ? 4.2 : 5.6) + Math.random() * 3.2;
+    }
+    tank.enemyPodCooldown -= dt;
+    if (tank.enemyPodCooldown > 0) return;
+
+    const target = this.tanks.find((t) => this.isAlliedTeam(t) && t.alive && !t.downed && !t.dying);
+    if (!target) return;
+    const dist = Math.hypot(target.x - tank.x, target.y - tank.y);
+    if (dist < 75 || dist > (isN54 ? 430 : 350)) {
+      tank.enemyPodCooldown = 1.4;
+      return;
+    }
+
+    // Queue telegraphed ground warning circles & fire shortly after
+    const cdScale = this.difficulty === 'cadet' ? 1.35 : this.difficulty === 'elite' ? 0.78 : 1.0;
+    tank.enemyPodCooldown = (isN54 ? 6.8 : 8.4) * cdScale + Math.random() * 2.2;
+    const count = isN54 ? (tank.enemyTier === 'heavy' ? 4 : 3) : 2;
+    const telegraphDur = 0.85;
+    const targets: { x: number; y: number; r: number }[] = [];
+    const perp = Math.atan2(target.y - tank.y, target.x - tank.x) + Math.PI * 0.5;
+    for (let i = 0; i < count; i++) {
+      const spread = (i - (count - 1) * 0.5) * (isN54 ? 40 : 34);
+      const tx = Math.max(
+        40,
+        Math.min(this.map.width - 40, target.x + target.vx * 0.5 + Math.cos(perp) * spread + (Math.random() - 0.5) * 18)
+      );
+      const ty = Math.max(
+        40,
+        Math.min(this.map.height - 40, target.y + target.vy * 0.5 + Math.sin(perp) * spread + (Math.random() - 0.5) * 18)
+      );
+      const r = isN54 ? 36 : 30;
+      targets.push({ x: tx, y: ty, r });
+      this.enemyRocketWarnings.push({
+        x: tx,
+        y: ty,
+        r,
+        timer: telegraphDur + 0.65,
+        maxTimer: telegraphDur + 0.65,
+        color: isN54 ? '#F59E0B' : '#EF4444',
+      });
+    }
+    tank.enemyPodTargets = targets;
+    tank.enemyPodTelegraph = telegraphDur;
+  }
+
+  private updateTopTurretCombat(tank: TankEntity, dt: number): void {
+    const tt = tank.config?.topTurret;
+    if (!tt || tt === 'none') return;
+    tank.topTurretCooldown = Math.max(0, (tank.topTurretCooldown ?? 0) - dt);
+    tank.topTurretRecoil = Math.max(0, (tank.topTurretRecoil ?? 0) - dt * 4.8);
+    if (tank.topTurretCooldown > 0) return;
+
+    const maxRange = tt === 'autocannon' ? 340 : tt === 'rocket_double' ? 430 : 410;
+    let bestEnemy: TankEntity | null = null;
+    let bestDist = maxRange;
+    for (const cand of this.tanks) {
+      if (this.isAlliedTeam(cand) || !cand.alive || cand.dying) continue;
+      const d = Math.hypot(cand.x - tank.x, cand.y - tank.y);
+      if (d < bestDist) {
+        bestDist = d;
+        bestEnemy = cand;
+      }
+    }
+    if (!bestEnemy) return;
+
+    const aimAng = Math.atan2(bestEnemy.y - tank.y, bestEnemy.x - tank.x);
+    tank.topTurretAngle = aimAng;
+    tank.topTurretRecoil = 1.0;
+    const startZ = tank.z + 18;
+
+    if (tt === 'autocannon') {
+      tank.topTurretCooldown = 0.36;
+      const mx = tank.x + Math.cos(aimAng) * (tank.radius * 0.72);
+      const my = tank.y + Math.sin(aimAng) * (tank.radius * 0.72);
+      this.projectiles.push({
+        id: this.nextEntityId++,
+        ownerId: tank.id,
+        fromPlayer: true,
+        weapon: 'rotary',
+        x: mx,
+        y: my,
+        z: startZ,
+        vx: Math.cos(aimAng) * 580,
+        vy: Math.sin(aimAng) * 580,
+        radius: 3.5,
+        damage: 14,
+        bouncesLeft: 0,
+        bouncedOnce: false,
+        color: '#FDE047',
+        life: 0.75,
+        trailColor: '#FACC15',
+      });
+      soundEngine.playShot('rotary');
+    } else {
+      const isDouble = tt === 'rocket_double';
+      tank.topTurretCooldown = isDouble ? 2.05 : 1.65;
+      const offsets = isDouble ? [-8, 8] : [0];
+      const perpX = -Math.sin(aimAng);
+      const perpY = Math.cos(aimAng);
+      for (const off of offsets) {
+        const spread = isDouble ? (off < 0 ? -0.06 : 0.06) : 0;
+        const shotAng = aimAng + spread;
+        this.projectiles.push({
+          id: this.nextEntityId++,
+          ownerId: tank.id,
+          fromPlayer: true,
+          weapon: 'missile',
+          x: tank.x + Math.cos(aimAng) * (tank.radius * 0.65) + perpX * off,
+          y: tank.y + Math.sin(aimAng) * (tank.radius * 0.65) + perpY * off,
+          z: startZ + 2,
+          vx: Math.cos(shotAng) * 340,
+          vy: Math.sin(shotAng) * 340,
+          radius: 5.5,
+          damage: isDouble ? 42 : 52,
+          blastRadius: isDouble ? 48 : 54,
+          bouncesLeft: 0,
+          bouncedOnce: false,
+          color: '#FB923C',
+          life: 2.1,
+          isHighEnergy: true,
+          isHoming: true,
+          trailColor: '#F97316',
+        });
+      }
+      soundEngine.playRocketLaunch(isDouble);
+    }
   }
 
   private spawnProjectile(
@@ -4871,15 +6362,20 @@ export class TankGameEngine {
           targetBodyAngle: hitTank.bodyAngle,
           flankOptics: Boolean(tank.isPlayer && tank.passiveModule === 'flank_optics'),
         });
+        const wpLaser =
+          hitTank.enemyTier === 'boss'
+            ? this.resolveBossWeakpointHit(hitTank, dx, dy, endX, endY)
+            : null;
         const critScale =
-          dirHit.zone !== 'front' ? dirHit.multiplier + this.doctrineMods.critMultBonus : 1;
+          (dirHit.zone !== 'front' ? dirHit.multiplier + this.doctrineMods.critMultBonus : 1) *
+          (wpLaser?.isExposedHit ? wpLaser.multiplier : 1);
         this.applyDamage(
           hitTank,
           Math.max(4, Math.round(tickDmg * critScale)),
           tank.id,
           dx,
           dy,
-          dirHit.zone !== 'front',
+          dirHit.zone !== 'front' || Boolean(wpLaser?.isExposedHit),
           'laser',
           true
         );
@@ -4969,6 +6465,71 @@ export class TankGameEngine {
     }
   }
 
+  private damageFobSiege(damage: number): void {
+    if (!this.fobSiege || !this.fobSiege.active || this.sectorObjective.done) return;
+    this.fobSiege.hp = Math.max(0, this.fobSiege.hp - damage);
+    this.fobSiege.flash = 0.16;
+    this.fobSiege.underAttackTimer = 2.6;
+    this.particles.spawnFloatingText(
+      this.fobSiege.x,
+      this.fobSiege.y,
+      20,
+      `-${damage}`,
+      '#FB7185',
+      { fontSize: 8 }
+    );
+    if (this.fobSiege.hp <= 0) {
+      this.fobSiege.active = false;
+      this.ended = true;
+      soundEngine.playExplosion(true);
+      this.particles.spawnTankExplosion(
+        this.fobSiege.x,
+        this.fobSiege.y,
+        6,
+        ['#FB7185', '#F97316', '#94A3B8'],
+        true
+      );
+      this.triggerRadioCallout(
+        'MANDO · CRÍTICO',
+        'Base aliada destruida. Misión fallida.',
+        'alert',
+        'Mando a todas las unidades, la base avanzada ha caído. Retirada inmediata.',
+        'high',
+        'alert'
+      );
+      this.emitHudSnapshot();
+      this.callbacks.onGameOver({
+        victory: false,
+        score: this.score,
+        sector: this.sector,
+        kills: this.totalSessionKills,
+        scrapEarned: this.sessionScrapEarned,
+        bestCombo: this.maxSessionCombo,
+        matchSummary: this.buildMatchSummary(),
+      });
+    }
+  }
+
+  private pushWallDebris(cx: number, cy: number, count: number, allowRebar: boolean): void {
+    for (let i = 0; i < count; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const dist = 3 + Math.random() * (TILE_SIZE * 0.42);
+      const kind: 'concrete' | 'rebar' =
+        allowRebar && i % 2 === 1 ? 'rebar' : 'concrete';
+      this.wallDebris.push({
+        id: this.nextEntityId++,
+        x: cx + Math.cos(ang) * dist,
+        y: cy + Math.sin(ang) * dist,
+        angle: Math.random() * Math.PI * 2,
+        scale: kind === 'rebar' ? 0.75 + Math.random() * 0.35 : 0.7 + Math.random() * 0.55,
+        kind,
+      });
+      if (this.wallDebris.length > 96) {
+        this.wallDebris.shift();
+      }
+    }
+  }
+
   private damageBunkerAtCell(c: number, r: number, damage: number, fromPlayer = false): boolean {
     if (r <= 0 || r >= this.map.rows - 1 || c <= 0 || c >= this.map.cols - 1) {
       return false;
@@ -4983,7 +6544,25 @@ export class TankGameEngine {
     const cy = this.map.offsetY + r * TILE_SIZE + TILE_SIZE / 2;
     if (nextHp > 0) {
       this.map.bunkerHp[key] = nextHp;
-      this.particles.spawnImpactDebris(cx, cy, 8, 0, -1, '#94A3B8', 4);
+      const stage1Cut = BUNKER_MAX_HP * 0.66;
+      const stage2Cut = BUNKER_MAX_HP * 0.33;
+      if (curHp >= stage1Cut && nextHp < stage1Cut) {
+        this.pushWallDebris(cx, cy, 1, false);
+        refreshStaticSectorCanvas(this.map);
+      } else if (curHp >= stage2Cut && nextHp < stage2Cut) {
+        this.pushWallDebris(cx, cy, 2, true);
+        refreshStaticSectorCanvas(this.map);
+      }
+      this.particles.spawnImpactDebris(cx, cy, 8, 0, -1, '#94A3B8', 5);
+      this.enqueue3DEffect({
+        kind: 'rubble',
+        x: cx,
+        y: cy,
+        z: 10,
+        radius: 14,
+        color: '#94A3B8',
+        rubbleMat: 'bunker_chip',
+      });
       return false;
     }
     this.map.tiles[r][c] = 'floor';
@@ -4992,7 +6571,17 @@ export class TankGameEngine {
     this.refreshRadarGeometry();
     soundEngine.playCrateBreak();
     this.particles.addWallRubble(cx, cy);
+    this.pushWallDebris(cx, cy, 3, true);
     this.particles.spawnImpactDebris(cx, cy, 8, 0, -1, '#CBD5E1', 12);
+    this.enqueue3DEffect({
+      kind: 'rubble',
+      x: cx,
+      y: cy,
+      z: 12,
+      radius: 26,
+      color: '#CBD5E1',
+      rubbleMat: 'bunker',
+    });
     this.particles.spawnFloatingText(cx, cy, 18, '+20 BRECHA', '#38BDF8', {
       fontSize: 8,
       duration: 0.9,
@@ -5029,6 +6618,16 @@ export class TankGameEngine {
   ): void {
     soundEngine.playExplosion(radius >= 70);
     this.postProcessor.triggerImpact(radius >= 70 ? 'explosion' : 'heavy', 0, 1);
+    this.enqueue3DEffect({
+      kind: 'explosion',
+      x,
+      y,
+      z: 4,
+      radius,
+      color: weapon === 'mine' ? '#38BDF8' : weapon === 'napalm' ? '#F97316' : '#FACC15',
+      big: radius >= 68,
+      crater: radius >= 48,
+    });
     hapticsEngine.trigger('tank_explosion', null);
     this.particles.spawnTankExplosion(
       x,
@@ -5063,7 +6662,11 @@ export class TankGameEngine {
       const dist = Math.hypot(tank.x - x, tank.y - y);
       if (dist <= radius + tank.radius) {
         const falloff = dist <= radius * 0.45 ? 1 : 0.72;
-        const dmg = Math.max(10, Math.round(damage * falloff));
+        const wpBlast =
+          tank.enemyTier === 'boss'
+            ? this.resolveBossWeakpointHit(tank, tank.x - x, tank.y - y, x, y)
+            : null;
+        const dmg = Math.max(10, Math.round(damage * falloff * (wpBlast?.isExposedHit ? wpBlast.multiplier : 1)));
         this.applyDamage(tank, dmg, callerId, tank.x - x, tank.y - y, true, weapon, true);
       }
     }
@@ -5102,6 +6705,11 @@ export class TankGameEngine {
     if (this.convoy && this.convoy.alive && !this.convoy.extracted && (harmfulToAll || !caller?.isPlayer)) {
       if (Math.hypot(this.convoy.x - x, this.convoy.y - y) <= radius + 16) {
         this.damageConvoy(Math.max(10, Math.round(damage * 0.55)));
+      }
+    }
+    if (this.fobSiege && this.fobSiege.active && !this.sectorObjective.done && (harmfulToAll || !caller?.isPlayer)) {
+      if (Math.hypot(this.fobSiege.x - x, this.fobSiege.y - y) <= radius + 22) {
+        this.damageFobSiege(Math.max(12, Math.round(damage * 0.55)));
       }
     }
   }
@@ -5147,6 +6755,15 @@ export class TankGameEngine {
       cr.kind === 'steel' ? '#CBD5E1' : '#F59E0B',
       12
     );
+    this.enqueue3DEffect({
+      kind: 'rubble',
+      x: cr.x,
+      y: cr.y,
+      z: 8,
+      radius: 20,
+      color: cr.kind === 'steel' ? '#CBD5E1' : '#F59E0B',
+      rubbleMat: cr.kind === 'steel' ? 'steel_crate' : 'wood_crate',
+    });
     this.spawnCrateDrop(cr.x, cr.y);
   }
 
@@ -5415,12 +7032,10 @@ export class TankGameEngine {
       }
 
       if (hitWall) {
-        if (p.weapon === 'railgun' || p.damage >= 30 || p.weapon === 'boss_cannon') {
-          const wallDamage = p.weapon === 'railgun' ? 45 : Math.round(p.damage * 0.65);
-          if (hitCellX) this.damageBunkerAtCell(hitCellX.col, hitCellX.row, wallDamage, p.fromPlayer);
-          if (hitCellY && (!hitCellX || hitCellY.col !== hitCellX.col || hitCellY.row !== hitCellX.row)) {
-            this.damageBunkerAtCell(hitCellY.col, hitCellY.row, wallDamage, p.fromPlayer);
-          }
+        const wallDamage = p.weapon === 'railgun' ? 45 : Math.max(10, Math.round(p.damage * 0.7));
+        if (hitCellX) this.damageBunkerAtCell(hitCellX.col, hitCellX.row, wallDamage, p.fromPlayer);
+        if (hitCellY && (!hitCellX || hitCellY.col !== hitCellX.col || hitCellY.row !== hitCellX.row)) {
+          this.damageBunkerAtCell(hitCellY.col, hitCellY.row, wallDamage, p.fromPlayer);
         }
         if (p.isHoming) {
           this.detonateExplosion(p.x, p.y, p.blastRadius ?? 68, p.damage, p.ownerId, 'missile', false);
@@ -5440,6 +7055,17 @@ export class TankGameEngine {
           }
           this.particles.spawnRicochet(p.x, p.y, p.z, hitNormalX, hitNormalY);
           this.particles.spawnProjectileImpact(p.x, p.y, p.z, hitNormalX, hitNormalY, 'steel');
+          this.enqueue3DEffect({
+            kind: 'ricochet',
+            x: p.x,
+            y: p.y,
+            z: p.z,
+            radius: 10,
+            color: p.color || '#FEF08A',
+            dirX: hitNormalX,
+            dirY: hitNormalY,
+            big: Boolean(p.isCharged || p.damage >= 28),
+          });
         } else {
           if (p.damage >= 26) {
             const prox = this.getCameraProximityFactor(p.x, p.y);
@@ -5449,6 +7075,16 @@ export class TankGameEngine {
           }
           this.particles.spawnImpactDebris(p.x, p.y, p.z, hitNormalX, hitNormalY, '#94A3B8', 5);
           this.particles.spawnProjectileImpact(p.x, p.y, p.z, hitNormalX, hitNormalY, 'steel');
+          this.enqueue3DEffect({
+            kind: 'ricochet',
+            x: p.x,
+            y: p.y,
+            z: p.z,
+            radius: 6,
+            color: '#FDBA74',
+            dirX: hitNormalX,
+            dirY: hitNormalY,
+          });
           this.projectiles.splice(i, 1);
           continue;
         }
@@ -5677,6 +7313,17 @@ export class TankGameEngine {
             p.hitIds = new Set([tank.id]);
             soundEngine.playRicochet();
             this.particles.spawnRicochet(tank.x, tank.y, tank.z + 8, Math.sign(p.vx), Math.sign(p.vy));
+            this.enqueue3DEffect({
+              kind: 'ricochet',
+              x: tank.x,
+              y: tank.y,
+              z: tank.z + 10,
+              radius: tank.radius,
+              color: '#E879F9',
+              dirX: Math.sign(p.vx),
+              dirY: Math.sign(p.vy),
+              big: true,
+            });
             this.particles.spawnFloatingText(tank.x, tank.y, tank.z + 18, 'REFLEJO', '#E879F9', {
               fontSize: 8,
             });
@@ -5689,6 +7336,15 @@ export class TankGameEngine {
               if (!p.dodgedBy) p.dodgedBy = new Set();
               p.dodgedBy.add(tank.id);
               this.particles.spawnFloatingText(tank.x, tank.y, tank.z + 8, 'ESQUIVA Z', '#38BDF8');
+              this.enqueue3DEffect({
+                kind: 'dmg_text',
+                x: tank.x,
+                y: tank.y,
+                z: tank.z + 20,
+                radius: tank.radius,
+                color: '#38BDF8',
+                text: 'ESQUIVA Z',
+              });
             }
             continue;
           }
@@ -5708,7 +7364,11 @@ export class TankGameEngine {
             ownerTank?.isPlayer && this.hasPerk('chrono_radar') && dirHit.zone !== 'front' ? 1.25 : 1;
           const doctrineCritMult =
             ownerTank?.isPlayer && dirHit.zone !== 'front' ? dirHit.multiplier + this.doctrineMods.critMultBonus : dirHit.multiplier;
-          const bounceMult = p.bouncedOnce ? 1.15 : 1;
+          const bounceMult = p.bouncedOnce
+            ? ownerTank?.isPlayer
+              ? this.mutatorMults.bounceBonusMult
+              : 1.15
+            : 1;
           const shieldFrontBlocked =
             !tank.isPlayer &&
             tank.enemyTier === 'shield_bearer' &&
@@ -5726,10 +7386,25 @@ export class TankGameEngine {
               : 1;
           const kineticBoost =
             ownerTank?.isPlayer && this.hasPerk('kinetic_bastion') && ownerTank.z > 4 ? 1.2 : 1;
+          const cryoBrittleBoost = (tank.cryoTimer ?? 0) > 0 ? 1.25 : 1;
+          const bossWpHit =
+            tank.enemyTier === 'boss' && !shieldFrontBlocked
+              ? this.resolveBossWeakpointHit(tank, p.vx, p.vy, p.x, p.y)
+              : null;
+          const bossWeakpointExposed = Boolean(bossWpHit?.isExposedHit);
+          const bossWeakpointBoost = bossWpHit ? bossWpHit.multiplier : 1;
           const finalDamage = Math.max(
             1,
             Math.round(
-              p.damage * bounceMult * doctrineCritMult * chronoBoost * shieldMitigation * pyroBoost * kineticBoost
+              p.damage *
+                bounceMult *
+                doctrineCritMult *
+                chronoBoost *
+                shieldMitigation *
+                pyroBoost *
+                kineticBoost *
+                cryoBrittleBoost *
+                bossWeakpointBoost
             )
           );
           if (shieldFrontBlocked) {
@@ -5739,8 +7414,48 @@ export class TankGameEngine {
               fontSize: 7,
               duration: 0.5,
             });
+            this.enqueue3DEffect({
+              kind: 'dmg_text',
+              x: tank.x,
+              y: tank.y,
+              z: tank.z + 22,
+              radius: tank.radius,
+              color: '#67E8F9',
+              text: 'ESCUDO',
+            });
+          } else if (bossWeakpointExposed && bossWpHit) {
+            const wpLabel =
+              bossWpHit.zone === 'rear'
+                ? '¡REACTOR CRÍTICO!'
+                : bossWpHit.zone === 'left'
+                  ? '¡NÚCLEO IZQ.!'
+                  : '¡NÚCLEO DER.!';
+            this.enqueue3DEffect({
+              kind: 'electric_spark',
+              x: p.x,
+              y: p.y,
+              z: tank.z + 12,
+              radius: tank.radius,
+              color: '#FACC15',
+            });
+            this.particles.spawnFloatingText(tank.x, tank.y, tank.z + 28, wpLabel, '#FACC15', {
+              fontSize: 9,
+              isCritical: true,
+              duration: 0.85,
+            });
           }
-          const isFlankCrit = !shieldFrontBlocked && (dirHit.zone === 'rear' || dirHit.zone === 'flank');
+          if (p.weapon === 'rail_salvo') {
+            tank.slowTimer = Math.max(tank.slowTimer ?? 0, 1.8);
+            this.enqueue3DEffect({
+              kind: 'electric_spark',
+              x: tank.x,
+              y: tank.y,
+              z: tank.z + 10,
+              radius: tank.radius,
+              color: '#38BDF8',
+            });
+          }
+          const isFlankCrit = !shieldFrontBlocked && (dirHit.zone === 'rear' || dirHit.zone === 'flank' || bossWeakpointExposed);
           const hitShield = tank.shield > 0;
           const hitWeapon: KillFeedWeapon = p.bouncedOnce ? 'ricochet' : p.weapon;
           if (ownerTank?.isPlayer && !ownerTank.isBot) {
@@ -5765,19 +7480,40 @@ export class TankGameEngine {
 
           if (dirHit.zone === 'rear') {
             soundEngine.playFlankCrit(true);
+            const critText = `¡CRIT x${(dirHit.multiplier * chronoBoost).toFixed(2).replace(/\.00$/, '')}!`;
             this.particles.spawnFloatingText(
               tank.x,
               tank.y,
               tank.z + 20,
-              `¡CRIT x${(dirHit.multiplier * chronoBoost).toFixed(2).replace(/\.00$/, '')}!`,
+              critText,
               '#FACC15',
               { fontSize: 9, isCritical: true, duration: 0.9 }
             );
+            this.enqueue3DEffect({
+              kind: 'dmg_text',
+              x: tank.x,
+              y: tank.y,
+              z: tank.z + 26,
+              radius: tank.radius,
+              color: '#FACC15',
+              text: critText,
+              crit: true,
+            });
           } else if (dirHit.zone === 'flank') {
             soundEngine.playFlankCrit(false);
             this.particles.spawnFloatingText(tank.x, tank.y, tank.z + 18, 'FLANCO!', '#FB923C', {
               fontSize: 8,
               duration: 0.7,
+            });
+            this.enqueue3DEffect({
+              kind: 'dmg_text',
+              x: tank.x,
+              y: tank.y,
+              z: tank.z + 24,
+              radius: tank.radius,
+              color: '#FB923C',
+              text: '¡FLANCO!',
+              crit: true,
             });
           }
 
@@ -5801,6 +7537,14 @@ export class TankGameEngine {
             for (const o of nearby) {
               this.applyDamage(o, Math.max(6, Math.round(finalDamage * 0.35)), p.ownerId, o.x - tank.x, o.y - tank.y, false, 'electric', true);
               this.particles.spawnImpactDebris(o.x, o.y, o.z + 8, 0, -1, '#38BDF8', 4);
+              this.enqueue3DEffect({
+                kind: 'electric_spark',
+                x: o.x,
+                y: o.y,
+                z: o.z + 10,
+                radius: o.radius,
+                color: '#38BDF8',
+              });
             }
           }
 
@@ -5903,6 +7647,15 @@ export class TankGameEngine {
         if (Math.hypot(p.x - this.convoy.x, p.y - this.convoy.y) <= 18 + p.radius) {
           this.damageConvoy(Math.max(6, Math.round(p.damage * 0.72)));
           this.particles.spawnImpactDebris(p.x, p.y, p.z, -Math.sign(p.vx), -Math.sign(p.vy), '#FACC15', 4);
+          destroyedProj = true;
+        }
+      }
+
+      // Enemy projectiles hitting Allied FOB Siege Core
+      if (!destroyedProj && !p.fromPlayer && this.fobSiege && this.fobSiege.active && !this.sectorObjective.done) {
+        if (Math.hypot(p.x - this.fobSiege.x, p.y - this.fobSiege.y) <= 22 + p.radius) {
+          this.damageFobSiege(Math.max(8, Math.round(p.damage * 0.75)));
+          this.particles.spawnImpactDebris(p.x, p.y, p.z, -Math.sign(p.vx), -Math.sign(p.vy), '#FB7185', 5);
           destroyedProj = true;
         }
       }
@@ -6112,6 +7865,35 @@ export class TankGameEngine {
       this.getOrCreateMatchStats(tank.id).damageTaken += remaining;
     }
 
+    // Record directional damage indicator arc toward attacker for human player HUD
+    if (tank.isPlayer && !tank.isBot && amount > 0) {
+      let hitAngle: number | null = null;
+      if (attackerId !== null) {
+        const atk = this.tanks.find((t) => t.id === attackerId);
+        if (atk && (atk.x !== tank.x || atk.y !== tank.y)) {
+          hitAngle = Math.atan2(atk.y - tank.y, atk.x - tank.x);
+        }
+      }
+      if (hitAngle === null && (dirX !== 0 || dirY !== 0)) {
+        hitAngle = Math.atan2(-dirY, -dirX);
+      }
+      if (hitAngle !== null) {
+        const maxTtl = 0.78;
+        const intensity = Math.max(0.45, Math.min(1, amount / 32));
+        this.damageIndicators.push({
+          id: this.nextDmgIndicatorId++,
+          angle: hitAngle,
+          intensity,
+          ttl: maxTtl,
+          maxTtl,
+          shield: remaining === 0,
+        });
+        if (this.damageIndicators.length > 6) {
+          this.damageIndicators.shift();
+        }
+      }
+    }
+
     const isHeavyHit = amount >= 28 || (tank.isPlayer && remaining >= 20);
     const isCritical = !tank.isPlayer && (bouncedCrit || amount >= 28);
 
@@ -6124,17 +7906,28 @@ export class TankGameEngine {
             : isCritical
               ? '#FB923C'
               : '#FDE047';
+      const dmgTxt = isCritical ? `-${amount}!` : `-${amount}`;
       this.particles.spawnFloatingText(
         tank.x,
         tank.y,
         tank.z + 10,
-        isCritical ? `-${amount}!` : `-${amount}`,
+        dmgTxt,
         dmgColor,
         {
           fontSize: isCritical || isHeavyHit ? 10 : 8,
           isCritical: isCritical || (tank.isPlayer && isHeavyHit),
         }
       );
+      this.enqueue3DEffect({
+        kind: 'dmg_text',
+        x: tank.x,
+        y: tank.y,
+        z: tank.z + 16,
+        radius: tank.radius,
+        color: dmgColor,
+        text: dmgTxt,
+        crit: isCritical || (tank.isPlayer && isHeavyHit),
+      });
     }
 
     tank.hp -= remaining;
@@ -6154,7 +7947,63 @@ export class TankGameEngine {
       remaining > 0 &&
       (isHeavyHit || bouncedCrit || tank.hp <= 0 || tank.hp / Math.max(1, tank.maxHp) <= 0.28);
 
+    // Trigger crisp tactical crosshair hitmarker when human player lands a hit, crit, or kill
+    if (!tank.isPlayer && !tank.isWingman && attackerId !== null && amount > 0) {
+      const atkTank = this.tanks.find((t) => t.id === attackerId);
+      if (atkTank?.isPlayer && !atkTank.isBot) {
+        const hmKind: 'hit' | 'crit' | 'kill' =
+          tank.hp <= 0 ? 'kill' : isCritical ? 'crit' : 'hit';
+        const hmDur = hmKind === 'kill' ? 0.34 : hmKind === 'crit' ? 0.26 : 0.18;
+        this.hitmarker = {
+          id: this.nextHitmarkerId++,
+          kind: hmKind,
+          ttl: hmDur,
+          maxTtl: hmDur,
+        };
+        soundEngine.playHitmarkerTick(hmKind);
+      }
+    }
+
     if (tank.hp > 0) {
+      if (
+        !tank.isPlayer &&
+        !tank.isWingman &&
+        tank.enemyTier !== 'boss' &&
+        (tank.smokeUsesLeft ?? 0) > 0 &&
+        (tank.smokeCooldown ?? 0) <= 0 &&
+        tank.hp / Math.max(1, tank.maxHp) <= 0.58
+      ) {
+        tank.smokeUsesLeft = (tank.smokeUsesLeft ?? 1) - 1;
+        tank.smokeCooldown = 12;
+        this.smokeScreens.push({
+          id: this.nextEntityId++,
+          x: tank.x,
+          y: tank.y,
+          r: 62,
+          ttl: 7.5,
+          maxTtl: 7.5,
+        });
+        for (let s = 0; s < 5; s++) {
+          this.particles.spawnSmokePuff(
+            tank.x + (Math.random() - 0.5) * 26,
+            tank.y + (Math.random() - 0.5) * 26,
+            8 + Math.random() * 8,
+            'rgba(148, 163, 184, 0.72)'
+          );
+        }
+        this.particles.spawnFloatingText(tank.x, tank.y, tank.z + 22, 'HUMO TÁCTICO', '#CBD5E1', {
+          fontSize: 8,
+          duration: 0.9,
+        });
+      }
+      this.enqueue3DEffect({
+        kind: 'hit',
+        x: tank.x,
+        y: tank.y,
+        z: tank.z,
+        radius: tank.radius,
+        color: isHeavyHit ? '#FACC15' : '#FFFFFF',
+      });
       if (tank.isPlayer) {
         this.postProcessor.triggerImpact(isHeavyHit ? 'heavy' : 'medium', dirX, dirY);
         if (isPlayerCritical) {
@@ -6169,12 +8018,13 @@ export class TankGameEngine {
         if (
           tank.enemyTier === 'boss' &&
           !tank.bossEnraged &&
-          this.difficulty !== 'cadet' &&
-          tank.hp <= tank.maxHp * 0.5
+          tank.hp <= tank.maxHp * 0.65
         ) {
           tank.bossEnraged = true;
-          tank.maxShield = Math.max(tank.maxShield, 150);
-          tank.shield = 150;
+          tank.bossPhase = 2;
+          tank.bossWeakpointExposedTimer = 4.6;
+          tank.maxShield = Math.max(tank.maxShield, this.difficulty === 'cadet' ? 95 : 150);
+          tank.shield = tank.maxShield;
           tank.fireRate = Number((tank.fireRate * (this.difficulty === 'elite' ? 1.28 : 1.16)).toFixed(2));
           tank.speed = Math.round(tank.speed * 1.15);
           soundEngine.playZap();
@@ -6192,28 +8042,32 @@ export class TankGameEngine {
             tank.x,
             tank.y,
             tank.z + 28,
-            '¡FASE II: ESCUDO Y REFUERZOS!',
+            '¡FASE II: ESCUDO Y NÚCLEO EXPUESTO!',
             '#F97316',
             { fontSize: 11, isCritical: true, duration: 1.7, vz: 32 }
           );
-          const scaling = getDifficultyEnemyScaling(this.difficulty, this.sector);
-          for (let s = 0; s < 2; s++) {
-            const ang = tank.bodyAngle + (s === 0 ? 1.2 : -1.2);
-            const sx = Math.max(54, Math.min(this.map.width - 54, tank.x + Math.cos(ang) * 58));
-            const sy = Math.max(54, Math.min(this.map.height - 54, tank.y + Math.sin(ang) * 58));
-            if (!this.collidesStatic(sx, sy, 14, 0)) {
-              const reinforceTier = s === 0 ? 'gatling' : 'shield_bearer';
-              this.spawnEnemyTank(sx, sy, reinforceTier, scaling, s === 0 ? 1 : -1);
-              this.particles.spawnImpactDebris(sx, sy, 8, 0, -1, '#F97316', 7);
+          if (this.difficulty !== 'cadet') {
+            const scaling = getDifficultyEnemyScaling(this.difficulty, this.sector);
+            for (let s = 0; s < 2; s++) {
+              const ang = tank.bodyAngle + (s === 0 ? 1.2 : -1.2);
+              const sx = Math.max(54, Math.min(this.map.width - 54, tank.x + Math.cos(ang) * 58));
+              const sy = Math.max(54, Math.min(this.map.height - 54, tank.y + Math.sin(ang) * 58));
+              if (!this.collidesStatic(sx, sy, 14, 0)) {
+                const reinforceTier = s === 0 ? 'gatling' : 'shield_bearer';
+                this.spawnEnemyTank(sx, sy, reinforceTier, scaling, s === 0 ? 1 : -1);
+                this.particles.spawnImpactDebris(sx, sy, 8, 0, -1, '#F97316', 7);
+              }
             }
           }
         } else if (
           tank.enemyTier === 'boss' &&
           tank.bossEnraged &&
           !tank.bossPhase3 &&
-          tank.hp <= tank.maxHp * 0.25
+          tank.hp <= tank.maxHp * 0.34
         ) {
           tank.bossPhase3 = true;
+          tank.bossPhase = 3;
+          tank.bossWeakpointExposedTimer = 5.2;
           tank.fireRate = Number((tank.fireRate * 1.22).toFixed(2));
           soundEngine.playExplosion(true);
           this.postProcessor.triggerImpact('explosion', 0, 1);
@@ -6285,9 +8139,51 @@ export class TankGameEngine {
       enemyTier: tank.enemyTier,
     });
 
-    soundEngine.playExplosion(false);
-    this.hitStopTimer = 0.032;
+    const isHeavyEnemyKill = !tank.isPlayer && !tank.isWingman && tank.enemyTier === 'heavy';
+    soundEngine.playExplosion(isHeavyEnemyKill);
+    this.hitStopTimer = isHeavyEnemyKill ? 0.088 : 0.032;
     this.postProcessor.triggerImpact('explosion', dirX, dirY);
+    if (isHeavyEnemyKill) {
+      this.postProcessor.triggerWhiteFlash(0.42, 0.14);
+    }
+    this.enqueue3DEffect({
+      kind: 'explosion',
+      x: tank.x,
+      y: tank.y,
+      z: tank.z,
+      radius: isHeavyEnemyKill ? 74 : 56,
+      color: pal.accent,
+      big: isHeavyEnemyKill,
+      crater: true,
+    });
+    this.enqueue3DEffect({
+      kind: 'rubble',
+      x: tank.x,
+      y: tank.y,
+      z: tank.z,
+      radius: 36,
+      color: pal.primary,
+      rubbleMat: 'tank',
+      colors: [pal.primary, pal.secondary, pal.accent],
+      dirX,
+      dirY,
+    });
+    if (tank.enemyTier !== 'repair_drone') {
+      this.enqueue3DEffect({
+        kind: 'wreck',
+        x: tank.x,
+        y: tank.y,
+        z: tank.z,
+        radius: tank.radius,
+        color: pal.primary,
+        big: false,
+        angle: tank.bodyAngle,
+        chassis: tank.chassis,
+        turret: tank.turret,
+        enemyTier: !tank.isPlayer && !tank.isWingman ? tank.enemyTier : undefined,
+        colors: [pal.primary, pal.secondary, pal.accent],
+      });
+    }
     if (isPlayerCritical || tank.isPlayer) {
       this.postProcessor.triggerWhiteFlash(0.74, 0.24);
     }
@@ -6379,9 +8275,15 @@ export class TankGameEngine {
 
       const killer = attackerId !== null ? this.tanks.find((t) => t.id === attackerId) : undefined;
       if (killer && killer.isPlayer && killer.alive && !killer.downed) {
-        const healAmt = (this.mutatorMults.zeroArmor ? 8 : 0) + (this.hasPerk('vampire_hull') ? 10 : 0);
+        const healAmt =
+          (this.mutatorMults.zeroArmor ? 8 : 0) +
+          (this.mutatorMults.vampiricCombat ? 10 : 0) +
+          (this.hasPerk('vampire_hull') ? 10 : 0);
         if (healAmt > 0) {
           killer.hp = Math.min(killer.maxHp, killer.hp + healAmt);
+        }
+        if (this.mutatorMults.vampiricCombat && killer.maxShield > 0) {
+          killer.shield = Math.min(killer.maxShield, killer.shield + 10);
         }
         if (this.hasPerk('shield_siphon') && killer.maxShield > 0) {
           killer.shield = Math.min(killer.maxShield, killer.shield + 12);
@@ -6414,9 +8316,16 @@ export class TankGameEngine {
       if (this.mode !== 'proving_grounds' && this.mode !== 'tutorial') {
         this.callbacks.onContractProgress?.('kills', 1);
       }
+      const streakScrapMult = 1 + getStreakTierInfo(this.combo, this.mode).scrapBonusPct / 100;
       const scrapDrop = Math.max(
         5,
-        Math.round(scrapBase * DIFFICULTY_META[this.difficulty].scrapMult * this.mutatorMults.scrapMult * recyclerMult)
+        Math.round(
+          scrapBase *
+            DIFFICULTY_META[this.difficulty].scrapMult *
+            this.mutatorMults.scrapMult *
+            recyclerMult *
+            streakScrapMult
+        )
       );
       this.pickups.push({
         id: this.nextEntityId++,
@@ -6494,6 +8403,42 @@ export class TankGameEngine {
     soundEngine.playExplosion(true);
     this.hitStopTimer = 0.08;
     this.postProcessor.triggerImpact('boss', dirX, dirY);
+    this.enqueue3DEffect({
+      kind: 'explosion',
+      x: tank.x,
+      y: tank.y,
+      z: tank.z,
+      radius: 105,
+      color: pal.accent,
+      big: true,
+      crater: true,
+    });
+    this.enqueue3DEffect({
+      kind: 'rubble',
+      x: tank.x,
+      y: tank.y,
+      z: tank.z,
+      radius: 68,
+      color: pal.primary,
+      rubbleMat: 'boss',
+      colors: [pal.primary, pal.secondary, pal.accent],
+      dirX,
+      dirY,
+    });
+    this.enqueue3DEffect({
+      kind: 'wreck',
+      x: tank.x,
+      y: tank.y,
+      z: tank.z,
+      radius: tank.radius,
+      color: pal.primary,
+      big: true,
+      angle: tank.bodyAngle,
+      chassis: tank.chassis,
+      turret: tank.turret,
+      enemyTier: 'boss',
+      colors: [pal.primary, pal.secondary, pal.accent],
+    });
     this.postProcessor.triggerWhiteFlash(0.92, 0.34);
     hapticsEngine.trigger('boss_explosion', null);
     this.particles.spawnTankExplosion(
@@ -6509,7 +8454,7 @@ export class TankGameEngine {
     this.airStrikeCooldown = Math.max(0, this.airStrikeCooldown - 4.0);
     this.combo++;
     this.maxSessionCombo = Math.max(this.maxSessionCombo, this.combo);
-    this.comboTimer = 4.2;
+    this.comboTimer = this.comboMaxTimer;
     const bossStreakActor = attackerId !== null ? this.tanks.find((t) => t.id === attackerId) : undefined;
     this.handleKillstreakMilestone(bossStreakActor);
 
@@ -6870,6 +8815,14 @@ export class TankGameEngine {
     if (this.map.portal && readyToOpenPortal && !this.map.portal.active) {
       this.map.portal.active = true;
       soundEngine.playPortal();
+      this.triggerRadioCallout(
+        'EXTRACCIÓN',
+        'Portal táctico abierto. Avanza hacia la extracción.',
+        'success',
+        'Aquí equipo de extracción, portal táctico abierto. Procedan al punto de salida, cambio.',
+        'high',
+        'pilot'
+      );
       this.particles.spawnFloatingText(
         this.map.portal.x,
         this.map.portal.y,
@@ -6930,8 +8883,89 @@ export class TankGameEngine {
     };
     renderSectorTiles(ctx, this.map, this.elapsedSeconds, viewBounds);
 
-    // 2. Persistent Tread Marks, Soot Craters & Drifting Ground Cloud Shadows
-    this.particles.renderGroundDecals(ctx, this.map.biome);
+    // 2. Persistent Tread Marks, Soot Craters, Advanced Ruins & Z-reactive Vegetation
+    this.particles.renderGroundDecals(ctx, this.map.biome, this.tanks);
+    // 2.0 Persistent physical fractured masonry slabs & twisted rebar from destroyed wall sections
+    for (const wd of this.wallDebris) {
+      ctx.save();
+      ctx.translate(Math.round(wd.x), Math.round(wd.y));
+      ctx.rotate(wd.angle);
+      ctx.scale(wd.scale, wd.scale);
+      // Soft scorch / contact shadow
+      ctx.fillStyle = 'rgba(4, 6, 10, 0.42)';
+      ctx.beginPath();
+      ctx.ellipse(1, 2, 7.5, 5.2, 0.1, 0, Math.PI * 2);
+      ctx.fill();
+      if (wd.kind === 'rebar') {
+        // Shattered polygonal concrete chunk
+        ctx.fillStyle = '#0F172A';
+        ctx.beginPath();
+        ctx.moveTo(-6, -3);
+        ctx.lineTo(3, -4);
+        ctx.lineTo(6, 1);
+        ctx.lineTo(1, 4);
+        ctx.lineTo(-5, 3);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#475569';
+        ctx.beginPath();
+        ctx.moveTo(-5, -2.2);
+        ctx.lineTo(2.5, -3.1);
+        ctx.lineTo(5, 0.8);
+        ctx.lineTo(0.8, 3);
+        ctx.lineTo(-4.2, 2.2);
+        ctx.closePath();
+        ctx.fill();
+        // Exposed twisted rusted steel rebar rods
+        ctx.strokeStyle = '#92400E';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(-8, -1.5);
+        ctx.lineTo(7, -0.4);
+        ctx.moveTo(-6, 1.8);
+        ctx.lineTo(8, 0.6);
+        ctx.stroke();
+        ctx.strokeStyle = '#CBD5E1';
+        ctx.lineWidth = 0.8;
+        ctx.beginPath();
+        ctx.moveTo(-7, -1.8);
+        ctx.lineTo(5, -0.9);
+        ctx.stroke();
+      } else {
+        // Fractured multi-edge masonry slab with crack seam & rim highlight
+        ctx.fillStyle = '#1E293B';
+        ctx.beginPath();
+        ctx.moveTo(-6, -4);
+        ctx.lineTo(2, -5);
+        ctx.lineTo(6, -1);
+        ctx.lineTo(4, 4);
+        ctx.lineTo(-4, 3);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#64748B';
+        ctx.beginPath();
+        ctx.moveTo(-4.8, -3.2);
+        ctx.lineTo(1.6, -4);
+        ctx.lineTo(4.8, -0.8);
+        ctx.lineTo(3, 2.8);
+        ctx.lineTo(-3.2, 2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(226, 232, 240, 0.35)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(-4.5, -3);
+        ctx.lineTo(1.5, -3.8);
+        ctx.stroke();
+        ctx.strokeStyle = '#0F172A';
+        ctx.beginPath();
+        ctx.moveTo(-1, -3);
+        ctx.lineTo(1, 0);
+        ctx.lineTo(0, 2.5);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
     this.particles.renderCloudShadows(
       ctx,
       this.camSrcX,
@@ -7156,6 +9190,47 @@ export class TankGameEngine {
         ctx.fillStyle = cv.escorted ? '#34D399' : '#FBBF24';
         ctx.fillRect(Math.round(cv.x - 19), Math.round(cv.y - 24), Math.round(38 * pct), 3);
       }
+      ctx.restore();
+    } else if (this.sectorObjective.kind === 'fob_siege' && this.fobSiege) {
+      const fob = this.fobSiege;
+      const done = this.sectorObjective.done;
+      const underFire = fob.underAttackTimer > 0;
+      const color = done ? '#34D399' : underFire ? '#FB7185' : '#38BDF8';
+      ctx.save();
+      ctx.fillStyle = done
+        ? 'rgba(52, 211, 153, 0.14)'
+        : underFire
+          ? 'rgba(251, 113, 133, 0.16)'
+          : 'rgba(56, 189, 248, 0.12)';
+      ctx.beginPath();
+      ctx.arc(fob.x, fob.y, fob.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([8, 5]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      // Command Bastion Bunker Icon
+      ctx.fillStyle = '#090C11';
+      ctx.fillRect(Math.round(fob.x - 16), Math.round(fob.y - 16), 32, 32);
+      ctx.fillStyle = fob.flash > 0 ? '#FFFFFF' : '#1E293B';
+      ctx.fillRect(Math.round(fob.x - 13), Math.round(fob.y - 13), 26, 26);
+      ctx.fillStyle = color;
+      ctx.fillRect(Math.round(fob.x - 6), Math.round(fob.y - 6), 12, 12);
+      // HP bar + Siege timer
+      const pct = Math.max(0, fob.hp / Math.max(1, fob.maxHp));
+      ctx.fillStyle = '#090B10';
+      ctx.fillRect(Math.round(fob.x - 24), Math.round(fob.y - 26), 48, 5);
+      ctx.fillStyle = pct > 0.45 ? color : '#EF4444';
+      ctx.fillRect(Math.round(fob.x - 23), Math.round(fob.y - 25), Math.round(46 * pct), 3);
+      ctx.fillStyle = color;
+      ctx.font = 'bold 9px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(
+        done ? 'FOB SEGURA' : `FOB ${Math.ceil(fob.remainingSec)}s`,
+        fob.x,
+        fob.y - fob.radius - 7
+      );
       ctx.restore();
     }
 
@@ -7547,6 +9622,7 @@ export class TankGameEngine {
             turret: tank.turret,
             camo: tank.config?.camo ?? 'olive',
             skin: tank.config?.skin ?? 'standard',
+            decal: tank.isPlayer ? tank.config?.decal ?? 'none' : 'none',
             isEnemy: !tank.isPlayer && !tank.isWingman,
             enemyTier: tank.enemyTier,
           },
@@ -7819,60 +9895,203 @@ export class TankGameEngine {
       const py = Math.round(p.y - p.z * 0.78);
       const r = p.radius;
       const boltColor = p.bouncedOnce ? '#38BDF8' : p.color;
+      const speed = Math.hypot(p.vx, p.vy) || 1;
+      const dx = p.vx / speed;
+      const dy = p.vy / speed;
+      const ang = Math.atan2(dy, dx);
 
-      if (p.weapon === 'railgun') {
-        const speed = Math.hypot(p.vx, p.vy) || 1;
-        const dx = p.vx / speed;
-        const dy = p.vy / speed;
+      if (p.weapon === 'railgun' || p.weapon === 'rail_salvo') {
         ctx.save();
-        ctx.strokeStyle = 'rgba(34, 211, 238, 0.35)';
-        ctx.lineWidth = 6;
+        ctx.strokeStyle = 'rgba(34, 211, 238, 0.32)';
+        ctx.lineWidth = 6.5;
+        ctx.lineCap = 'round';
         ctx.beginPath();
-        ctx.moveTo(px - dx * 22, py - dy * 22);
+        ctx.moveTo(px - dx * 26, py - dy * 26);
         ctx.lineTo(px + dx * 6, py + dy * 6);
         ctx.stroke();
 
         ctx.strokeStyle = '#38BDF8';
         ctx.lineWidth = 3;
         ctx.beginPath();
-        ctx.moveTo(px - dx * 18, py - dy * 18);
-        ctx.lineTo(px + dx * 6, py + dy * 6);
+        ctx.moveTo(px - dx * 20, py - dy * 20);
+        ctx.lineTo(px + dx * 7, py + dy * 7);
         ctx.stroke();
 
         ctx.strokeStyle = '#FFFFFF';
         ctx.lineWidth = 1.5;
         ctx.beginPath();
-        ctx.moveTo(px - dx * 12, py - dy * 12);
-        ctx.lineTo(px + dx * 6, py + dy * 6);
+        ctx.moveTo(px - dx * 14, py - dy * 14);
+        ctx.lineTo(px + dx * 8, py + dy * 8);
         ctx.stroke();
+
+        // Ionized shock rings + sharp tungsten flechette tip
+        ctx.translate(px, py);
+        ctx.rotate(ang);
+        ctx.strokeStyle = 'rgba(186, 230, 253, 0.85)';
+        ctx.lineWidth = 1.4;
+        for (const ox of [-9, -3]) {
+          ctx.beginPath();
+          ctx.ellipse(ox, 0, 1.5, r * 1.15, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.fillStyle = '#E0F2FE';
+        ctx.beginPath();
+        ctx.moveTo(10, 0);
+        ctx.lineTo(-4, -2.5);
+        ctx.lineTo(-2, 0);
+        ctx.lineTo(-4, 2.5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+        continue;
+      }
+
+      if (p.weapon === 'missile' || p.weapon === 'napalm' || p.isHoming) {
+        const sc = Math.max(1.0, r * 0.24);
+        // Contrail gradient behind rocket
+        ctx.save();
+        const trailHex = p.trailColor || (p.weapon === 'napalm' ? '#F97316' : '#FDE047');
+        const tx = px - dx * 22 * sc;
+        const ty = py - dy * 22 * sc;
+        const tGrad = ctx.createLinearGradient(tx, ty, px, py);
+        tGrad.addColorStop(0, 'rgba(203, 213, 225, 0)');
+        tGrad.addColorStop(0.65, 'rgba(226, 232, 240, 0.45)');
+        tGrad.addColorStop(1, trailHex);
+        ctx.strokeStyle = tGrad;
+        ctx.lineWidth = 3.2 * sc;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(tx, ty);
+        ctx.lineTo(px - dx * 6 * sc, py - dy * 6 * sc);
+        ctx.stroke();
+
+        // Detailed composite rocket sprite (delta tail fins, brushed hull, hazard band, warhead cone, thruster plume)
+        ctx.translate(px, py);
+        ctx.rotate(ang);
+        ctx.scale(sc, sc);
+
+        // Flickering exhaust flame plume
+        const flicker = 0.8 + Math.sin(this.elapsedSeconds * 48 + p.id) * 0.25;
+        ctx.fillStyle = '#F97316';
+        ctx.beginPath();
+        ctx.moveTo(-7, -2.4);
+        ctx.lineTo(-7 - 8.5 * flicker, 0);
+        ctx.lineTo(-7, 2.4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#FEF9C3';
+        ctx.beginPath();
+        ctx.moveTo(-7, -1.2);
+        ctx.lineTo(-7 - 4.8 * flicker, 0);
+        ctx.lineTo(-7, 1.2);
+        ctx.closePath();
+        ctx.fill();
+
+        // Dark crisp outer silhouette
+        ctx.fillStyle = '#090B10';
+        ctx.beginPath();
+        ctx.moveTo(-8, -5.5);
+        ctx.lineTo(-2, -3.6);
+        ctx.lineTo(5.5, -3.6);
+        ctx.lineTo(11, 0);
+        ctx.lineTo(5.5, 3.6);
+        ctx.lineTo(-2, 3.6);
+        ctx.lineTo(-8, 5.5);
+        ctx.lineTo(-6.5, 0);
+        ctx.closePath();
+        ctx.fill();
+
+        // Swept tail fins
+        ctx.fillStyle = '#334155';
+        ctx.beginPath();
+        ctx.moveTo(-7, -4.6);
+        ctx.lineTo(-3, -2.5);
+        ctx.lineTo(-6.2, -1.8);
+        ctx.closePath();
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(-7, 4.6);
+        ctx.lineTo(-3, 2.5);
+        ctx.lineTo(-6.2, 1.8);
+        ctx.closePath();
+        ctx.fill();
+
+        // Metallic brushed fuselage + yellow hazard ring
+        ctx.fillStyle = '#CBD5E1';
+        ctx.fillRect(-6, -2.3, 10.5, 4.6);
+        ctx.fillStyle = '#FACC15';
+        ctx.fillRect(1, -2.3, 2, 4.6);
+
+        // Painted ogive warhead cone
+        ctx.fillStyle = boltColor;
+        ctx.beginPath();
+        ctx.moveTo(4.2, -2.5);
+        ctx.lineTo(10, 0);
+        ctx.lineTo(4.2, 2.5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.45)';
+        ctx.fillRect(-4, -1.5, 7, 1);
         ctx.restore();
         continue;
       }
 
       if (p.isMortar) {
-        const mr = Math.round(r + Math.min(4, p.z * 0.04));
+        const sc = Math.max(1.0, (r + Math.min(4, p.z * 0.04)) * 0.24);
+        // Ground contact shadow beneath arcing artillery shell
+        ctx.save();
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.34)';
+        ctx.beginPath();
+        ctx.ellipse(Math.round(p.x), Math.round(p.y), Math.max(3, r * 0.85), Math.max(2, r * 0.55), 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Rotate mortar shell along flight direction + pitch hint from vz
+        ctx.translate(px, py);
+        ctx.rotate(ang);
+        ctx.scale(sc, sc);
+
+        // Outer crisp rim
         ctx.fillStyle = '#090B10';
-        ctx.fillRect(px - mr - 1, py - mr - 1, mr * 2 + 2, mr * 2 + 2);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 7.5, 4.8, 0, 0, Math.PI * 2);
+        ctx.fill();
+        // Cruciform tail fins
+        ctx.fillStyle = '#1E293B';
+        ctx.beginPath();
+        ctx.moveTo(-8, -4.8);
+        ctx.lineTo(-3.5, -2.6);
+        ctx.lineTo(-3.5, 2.6);
+        ctx.lineTo(-8, 4.8);
+        ctx.closePath();
+        ctx.fill();
+        // Teardrop casing
+        ctx.fillStyle = p.fromPlayer ? '#94A3B8' : '#57534E';
+        ctx.beginPath();
+        ctx.ellipse(0.6, 0, 6.2, 3.6, 0, 0, Math.PI * 2);
+        ctx.fill();
+        // Glowing driving band + hot tracer core
         ctx.fillStyle = '#EA580C';
-        ctx.fillRect(px - mr, py - mr, mr * 2, mr * 2);
+        ctx.fillRect(1.5, -3.3, 2, 6.6);
         ctx.fillStyle = '#FDE047';
-        ctx.fillRect(px - mr + 2, py - mr + 2, Math.max(2, mr * 2 - 4), Math.max(2, mr * 2 - 4));
-        ctx.fillStyle = '#FFFFFF';
-        ctx.fillRect(px - 1, py - 1, 2, 2);
+        ctx.fillRect(-5.8, -1.5, 2.5, 3);
+        ctx.fillStyle = 'rgba(255,255,255,0.5)';
+        ctx.fillRect(-2, -2, 4, 1.2);
+        ctx.restore();
         continue;
       }
 
       if (p.weapon === 'flamer') {
         const fr = Math.round(r + (0.44 - Math.max(0, Math.min(0.44, p.life))) * 14);
         ctx.save();
-        ctx.globalAlpha = Math.max(0.25, Math.min(0.95, p.life / 0.44));
-        ctx.fillStyle = '#EA580C';
+        ctx.globalAlpha = Math.max(0.28, Math.min(0.95, p.life / 0.44));
+        const flGrad = ctx.createRadialGradient(px, py, 1, px, py, fr * 1.25);
+        flGrad.addColorStop(0, '#FEF9C3');
+        flGrad.addColorStop(0.38, '#FACC15');
+        flGrad.addColorStop(0.72, '#EA580C');
+        flGrad.addColorStop(1, 'rgba(124, 45, 18, 0)');
+        ctx.fillStyle = flGrad;
         ctx.beginPath();
-        ctx.arc(px, py, fr, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#FACC15';
-        ctx.beginPath();
-        ctx.arc(px, py, Math.max(2, fr * 0.56), 0, Math.PI * 2);
+        ctx.arc(px, py, fr * 1.25, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
         continue;
@@ -7881,28 +10100,37 @@ export class TankGameEngine {
       const cbPal = resolveProjectilePalette(this.colorblindMode, !p.fromPlayer, Boolean(p.isCharged));
       const drawBoltColor = this.colorblindMode ? cbPal.fill : boltColor;
 
-      // Motion contrail (tinted by player projectile trail skin if selected)
-      const speed = Math.hypot(p.vx, p.vy) || 1;
+      // Smooth HD glowing tracer contrail & machined AP tracer shell
       const trailHex = p.trailColor || drawBoltColor;
-      const trailLen = p.trailColor ? 13 : 8;
-      const tx = Math.round(px - (p.vx / speed) * trailLen);
-      const ty = Math.round(py - (p.vy / speed) * trailLen);
-      ctx.fillStyle = trailHex;
-      ctx.globalAlpha = p.trailColor ? 0.62 : 0.45;
-      ctx.fillRect(tx - Math.max(1, r - 1), ty - Math.max(1, r - 1), Math.max(2, r * 2 - 2), Math.max(2, r * 2 - 2));
-      if (p.trailColor) {
-        const tx2 = Math.round(px - (p.vx / speed) * (trailLen * 1.65));
-        const ty2 = Math.round(py - (p.vy / speed) * (trailLen * 1.65));
-        ctx.globalAlpha = 0.28;
-        ctx.fillRect(tx2 - 1, ty2 - 1, 3, 3);
-      }
-      ctx.globalAlpha = 1;
+      const trailLen = p.trailColor ? 22 : p.isCharged ? 24 : 15;
+      const tx = px - dx * trailLen;
+      const ty = py - dy * trailLen;
 
-      // Subtle glow halo
-      ctx.fillStyle = drawBoltColor;
-      ctx.globalAlpha = 0.24;
-      ctx.fillRect(px - r - 3, py - r - 3, r * 2 + 6, r * 2 + 6);
-      ctx.globalAlpha = 1;
+      ctx.save();
+      const tailGrad = ctx.createLinearGradient(tx, ty, px, py);
+      tailGrad.addColorStop(0, 'rgba(0,0,0,0)');
+      tailGrad.addColorStop(1, trailHex);
+      ctx.strokeStyle = tailGrad;
+      ctx.lineWidth = Math.max(2, r * 1.35);
+      ctx.lineCap = 'round';
+      ctx.globalAlpha = p.trailColor ? 0.8 : 0.65;
+      ctx.beginPath();
+      ctx.moveTo(tx, ty);
+      ctx.lineTo(px, py);
+      ctx.stroke();
+
+      // Soft bloom halo around bolt
+      const haloR = r * 2.8;
+      const haloGrad = ctx.createRadialGradient(px, py, 0.5, px, py, haloR);
+      haloGrad.addColorStop(0, drawBoltColor);
+      haloGrad.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.42;
+      ctx.fillStyle = haloGrad;
+      ctx.beginPath();
+      ctx.arc(px, py, haloR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
 
       if (this.colorblindMode && !p.fromPlayer) {
         // Distinct diamond silhouette for enemy projectiles in colorblind mode
@@ -7917,12 +10145,36 @@ export class TankGameEngine {
         ctx.fillRect(-1.5, -1.5, 3, 3);
         ctx.restore();
       } else {
+        // Oriented tapered AP shell silhouette with dark crisp rim, collar band & incandescent nose
+        ctx.save();
+        ctx.translate(px, py);
+        ctx.rotate(ang);
+        const len = Math.max(r * 1.8, p.isCharged ? r * 2.6 : r * 1.9);
         ctx.fillStyle = this.colorblindMode ? cbPal.outline : '#07090D';
-        ctx.fillRect(px - r - 1, py - r - 1, r * 2 + 2, r * 2 + 2);
+        ctx.beginPath();
+        ctx.moveTo(-len * 0.65, -r - 1);
+        ctx.lineTo(len * 0.2, -r - 0.8);
+        ctx.lineTo(len * 0.92, 0);
+        ctx.lineTo(len * 0.2, r + 0.8);
+        ctx.lineTo(-len * 0.65, r + 1);
+        ctx.closePath();
+        ctx.fill();
+
         ctx.fillStyle = drawBoltColor;
-        ctx.fillRect(px - r, py - r, r * 2, r * 2);
+        ctx.beginPath();
+        ctx.moveTo(-len * 0.55, -r * 0.85);
+        ctx.lineTo(len * 0.16, -r * 0.8);
+        ctx.lineTo(len * 0.78, 0);
+        ctx.lineTo(len * 0.16, r * 0.8);
+        ctx.lineTo(-len * 0.55, r * 0.85);
+        ctx.closePath();
+        ctx.fill();
+
         ctx.fillStyle = this.colorblindMode ? cbPal.core : '#FFFFFF';
-        ctx.fillRect(px - 1, py - 1, 2, 2);
+        ctx.beginPath();
+        ctx.ellipse(len * 0.18, 0, len * 0.34, Math.max(1, r * 0.45), 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
       }
     }
 
@@ -7956,6 +10208,20 @@ export class TankGameEngine {
           this.map.portal
         );
       }
+    }
+    for (const sm of this.smokeScreens) {
+      const alpha = Math.min(1, sm.ttl / 1.4) * 0.62;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      const grad = ctx.createRadialGradient(sm.x, sm.y, 4, sm.x, sm.y, sm.r);
+      grad.addColorStop(0, 'rgba(203, 213, 225, 0.85)');
+      grad.addColorStop(0.55, 'rgba(100, 116, 139, 0.62)');
+      grad.addColorStop(1, 'rgba(51, 65, 85, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(sm.x, sm.y, sm.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
     }
     this.particles.renderParticles(ctx);
     this.particles.renderAmbientFauna(ctx);
@@ -8168,7 +10434,27 @@ export class TankGameEngine {
         : this.tanks.find((t) => t.isPlayer && t.alive && !t.downed);
     if (!target) return;
 
-    if (this.combo === 5) {
+    const isMilestone =
+      this.combo === 3 || this.combo === 5 || this.combo === 8 || this.combo === 12;
+    if (this.combo >= 2) {
+      soundEngine.playComboStreakCue(this.combo, isMilestone);
+    }
+
+    if (this.combo === 3) {
+      if (target.maxShield > 0) {
+        target.shield = Math.min(target.maxShield, target.shield + 10);
+      } else {
+        target.hp = Math.min(target.maxHp, target.hp + 6);
+      }
+      this.particles.spawnFloatingText(
+        target.x,
+        target.y,
+        target.z + 26,
+        '¡EN RACHA x3! +CADENCIA',
+        '#38BDF8',
+        { fontSize: 9.5, isCritical: true, duration: 1.35, vz: 32 }
+      );
+    } else if (this.combo === 5) {
       if (target.maxShield > 0) {
         target.shield = Math.min(target.maxShield, target.shield + 20);
       }
@@ -8177,8 +10463,8 @@ export class TankGameEngine {
         target.x,
         target.y,
         target.z + 28,
-        '¡RACHA x5! ESCUDO + TURBO',
-        '#38BDF8',
+        '¡IMPARABLE x5! ESCUDO + TURBO',
+        '#FACC15',
         { fontSize: 10, isCritical: true, duration: 1.5, vz: 34 }
       );
       soundEngine.playReadyChime('ability');
@@ -8192,9 +10478,9 @@ export class TankGameEngine {
         target.x,
         target.y,
         target.z + 28,
-        '¡RACHA x8! +1 SEC · +25 CH.',
-        '#FACC15',
-        { fontSize: 10, isCritical: true, duration: 1.6, vz: 36 }
+        '¡DEVASTADOR x8! +1 SEC · +25 CH.',
+        '#FB923C',
+        { fontSize: 10.5, isCritical: true, duration: 1.6, vz: 36 }
       );
       soundEngine.playReadyChime('ability');
     } else if (this.combo === 12) {
@@ -8204,8 +10490,8 @@ export class TankGameEngine {
         target.x,
         target.y,
         target.z + 30,
-        this.airStrikeCooldown === 0 ? '¡RACHA x12! AÉREO LISTO' : '¡RACHA x12! -10s AÉREO',
-        '#F97316',
+        this.airStrikeCooldown === 0 ? '¡LEYENDA x12! AÉREO LISTO' : '¡LEYENDA x12! -10s AÉREO',
+        '#34D399',
         { fontSize: 11, isCritical: true, duration: 1.8, vz: 38 }
       );
       soundEngine.playReadyChime('airstrike');
@@ -8302,7 +10588,43 @@ export class TankGameEngine {
     }
     for (const b of this.barrels) {
       if (!b.alive) continue;
-      drawRadialHalo(b.x, b.y, 26, '249, 115, 22', 0.12);
+      drawRadialHalo(b.x, b.y, 28, '249, 115, 22', 0.16);
+    }
+
+    // Real-time ground illumination under live napalm fire zones
+    const flicker = 0.85 + Math.sin(this.elapsedSeconds * 18) * 0.15;
+    for (const nz of this.napalmZones) {
+      drawRadialHalo(nz.x, nz.y, nz.r * 1.45, '249, 115, 22', 0.24 * flicker);
+    }
+
+    // Pulsing tactical glow under armed mines
+    const minePulse = 0.5 + 0.5 * Math.sin(this.elapsedSeconds * 9);
+    for (const m of this.mines) {
+      drawRadialHalo(m.x, m.y, 18, '239, 68, 68', 0.14 + minePulse * 0.12);
+    }
+
+    // Dynamic moving colored light pools beneath projectiles (capped for crisp 60 FPS)
+    const maxLitProjs = Math.min(28, this.projectiles.length);
+    for (let i = 0; i < maxLitProjs; i++) {
+      const p = this.projectiles[i];
+      const px = p.x;
+      const py = p.y - p.z * 0.45;
+      const rgb = p.weapon === 'railgun'
+        ? '56, 189, 248'
+        : p.weapon === 'flamer'
+          ? '249, 115, 22'
+          : p.isCharged
+            ? '250, 204, 21'
+            : p.fromPlayer
+              ? '125, 211, 252'
+              : '248, 113, 113';
+      drawRadialHalo(px, py, p.isCharged ? 34 : 20, rgb, p.isCharged ? 0.2 : 0.11);
+    }
+
+    // Electric ground flash under active sky lightning strikes
+    for (const bolt of this.skyLightningBolts) {
+      const t = Math.max(0, bolt.ttl / Math.max(0.01, bolt.maxTtl));
+      drawRadialHalo(bolt.x, bolt.y, 92, '186, 230, 253', 0.58 * t);
     }
 
     ctx.restore();
@@ -8668,6 +10990,11 @@ export class TankGameEngine {
       bossName: boss ? boss.callsign : null,
       bossHp: boss ? (boss.dying ? 0 : boss.hp) : 0,
       bossMaxHp: boss ? boss.maxHp : 1,
+      bossShield: boss ? boss.shield : 0,
+      bossMaxShield: boss ? boss.maxShield : 0,
+      bossPhase: boss ? (boss.bossPhase ?? (boss.bossPhase3 ? 3 : boss.bossEnraged ? 2 : 1)) : undefined,
+      bossWeakpointExposed: boss ? (boss.bossWeakpointExposedTimer ?? 0) > 0 : false,
+      bossTelegraphLabel: boss?.bossSpecialTelegraph ? boss.bossSpecialTelegraph.label : null,
       versusRound: this.versusRound,
       versusWins: [...this.versusWins],
       elapsedSeconds: Math.floor(this.elapsedSeconds),
@@ -8690,6 +11017,10 @@ export class TankGameEngine {
       wingmanAlive: wingmanTank ? wingmanTank.alive && !wingmanTank.dying : false,
       wingmanOrder: this.wingmanOrder,
       killFeed: this.killFeed.map((e) => ({ ...e })),
+      damageIndicators: this.damageIndicators.map((d) => ({ ...d })),
+      hitmarker: this.hitmarker ? { ...this.hitmarker } : null,
+      radioComms: this.radioComms ? { ...this.radioComms } : null,
+      isNightSector: this.isNightSector(),
       players: this.tanks
         .filter((t) => t.isPlayer)
         .map((t) => ({
@@ -8769,6 +11100,14 @@ export class TankGameEngine {
                       total: 100,
                       done: this.sectorObjective.done,
                     }
+                  : this.sectorObjective.kind === 'fob_siege' && this.fobSiege
+                    ? {
+                        kind: 'fob_siege',
+                        label: this.sectorObjective.label,
+                        progress: Math.round(Math.max(0, 44 - this.fobSiege.remainingSec)),
+                        total: 44,
+                        done: this.sectorObjective.done,
+                      }
                   : {
                       kind: 'exterminate',
                       label: this.sectorObjective.label,
@@ -8776,6 +11115,16 @@ export class TankGameEngine {
                       total: Math.max(1, this.sectorKills + enemiesRemaining),
                       done: enemiesRemaining === 0,
                     },
+      fobSiege:
+        this.fobSiege && this.fobSiege.active
+          ? {
+              hp: Math.round(this.fobSiege.hp),
+              maxHp: Math.round(this.fobSiege.maxHp),
+              remainingSec: Math.max(0, Math.ceil(this.fobSiege.remainingSec)),
+              wavesSpawned: this.fobSiege.wavesSpawned,
+              underAttack: this.fobSiege.underAttackTimer > 0,
+            }
+          : null,
       conquestBases:
         this.conquestBases.length > 0
           ? this.conquestBases.map((b) => ({
@@ -8917,6 +11266,25 @@ export class TankGameEngine {
     this.callbacks.onWeeklyProgress?.('barrels', 1);
     soundEngine.playExplosion(true);
     this.postProcessor.triggerImpact('explosion', 0, -1);
+    this.enqueue3DEffect({
+      kind: 'explosion',
+      x: barrel.x,
+      y: barrel.y,
+      z: 4,
+      radius: 82,
+      color: '#F97316',
+      big: true,
+      crater: true,
+    });
+    this.enqueue3DEffect({
+      kind: 'rubble',
+      x: barrel.x,
+      y: barrel.y,
+      z: 8,
+      radius: 36,
+      color: '#EF4444',
+      rubbleMat: 'barrel',
+    });
     this.particles.spawnTankExplosion(barrel.x, barrel.y, 4, ['#F97316', '#FACC15', '#EF4444'], true);
     this.disturbVegetation(barrel.x, barrel.y, 0, 0, 128, 1.6, true);
     this.particles.spawnFloatingText(barrel.x, barrel.y, 18, '¡BOOM!', '#F97316', {
@@ -9032,6 +11400,15 @@ export class TankGameEngine {
         this.empWaves.splice(i, 1);
       }
     }
+    for (let i = this.cryoWaves.length - 1; i >= 0; i--) {
+      const w = this.cryoWaves[i];
+      w.ttl -= dt;
+      const p = 1 - Math.max(0, w.ttl) / Math.max(0.01, w.maxTtl);
+      w.r = 18 + (w.maxR - 18) * p;
+      if (w.ttl <= 0) {
+        this.cryoWaves.splice(i, 1);
+      }
+    }
     for (let i = this.arcBeams.length - 1; i >= 0; i--) {
       this.arcBeams[i].ttl -= dt;
       if (this.arcBeams[i].ttl <= 0) {
@@ -9107,6 +11484,15 @@ export class TankGameEngine {
                 maxTtl: 0.28,
               });
               soundEngine.playZap();
+              this.enqueue3DEffect({
+                kind: 'electric_spark',
+                x: victim.x,
+                y: victim.y,
+                z: victim.z + 10,
+                radius: victim.radius,
+                color: '#818CF8',
+                big: true,
+              });
             }
           }
         } else if (this.activeEvent.kind === 'overcharge_storm') {
@@ -9114,6 +11500,14 @@ export class TankGameEngine {
             if (this.isAlliedTeam(t) && t.alive && !t.downed) {
               t.turboTimer = Math.max(t.turboTimer, 0.25);
             }
+          }
+        } else if (this.activeEvent.kind === 'fire_storm') {
+          this.meteorSpawnTimer -= dt;
+          if (this.meteorSpawnTimer <= 0) {
+            this.meteorSpawnTimer = 0.95;
+            const mx = 80 + Math.random() * Math.max(80, this.map.width - 160);
+            const my = 80 + Math.random() * Math.max(80, this.map.height - 160);
+            this.meteorWarnings.push({ x: mx, y: my, timer: 1.05, maxTimer: 1.05 });
           }
         }
         if (this.activeEvent.remaining <= 0) {
@@ -9137,6 +11531,14 @@ export class TankGameEngine {
           this.electricFogTimer = 0.85;
           soundEngine.playReadyChime('airstrike');
           soundEngine.playRadioCommsBeep();
+          this.triggerRadioCallout(
+            'CLIMA · ALERTA',
+            `Evento activo: ${label}`,
+            kind === 'overcharge_storm' ? 'success' : 'warn',
+            `Atención unidades, alerta táctica: ${label}. Cambio.`,
+            'high',
+            'alert'
+          );
           const targetPlayer = this.tanks.find((t) => t.isPlayer && t.alive);
           if (targetPlayer) {
             this.particles.spawnFloatingText(
@@ -9167,6 +11569,17 @@ export class TankGameEngine {
       if (mw.timer <= 0) {
         this.meteorWarnings.splice(i, 1);
         this.detonateExplosion(mw.x, mw.y, 48, 34, null, 'mortar', true);
+        if (this.activeEvent?.kind === 'fire_storm') {
+          this.napalmZones.push({
+            x: mw.x,
+            y: mw.y,
+            r: 44,
+            ttl: 6.5,
+            maxTtl: 6.5,
+            tickTimer: 0.2,
+            ownerId: -1,
+          });
+        }
       }
     }
 
@@ -9178,7 +11591,51 @@ export class TankGameEngine {
         this.detonateExplosion(lw.x, lw.y, 54, 32, null, 'electric', true);
         soundEngine.playLightningStrike();
         this.postProcessor.triggerImpact('heavy');
+        this.postProcessor.triggerWhiteFlash(0.24, 0.14);
         this.particles.spawnImpactDebris(lw.x, lw.y, 10, 0, -1, '#38BDF8', 12);
+        this.enqueue3DEffect({
+          kind: 'electric_spark',
+          x: lw.x,
+          y: lw.y,
+          z: 10,
+          radius: 36,
+          color: '#38BDF8',
+          big: true,
+        });
+
+        // Generate dramatic forked sky-to-ground lightning bolt
+        const topY = Math.max(0, lw.y - 290);
+        const pts: { x: number; y: number }[] = [{ x: lw.x + (Math.random() - 0.5) * 44, y: topY }];
+        const segs = 7;
+        for (let s = 1; s < segs; s++) {
+          const frac = s / segs;
+          pts.push({
+            x: lw.x + (Math.random() - 0.5) * (54 * (1 - frac * 0.5)),
+            y: topY + (lw.y - topY) * frac,
+          });
+        }
+        pts.push({ x: lw.x, y: lw.y });
+        const forkStart = pts[Math.floor(pts.length * 0.4)];
+        const branch: { x: number; y: number }[] = [
+          forkStart,
+          { x: forkStart.x + (Math.random() < 0.5 ? -36 : 36), y: forkStart.y + 42 },
+          { x: forkStart.x + (Math.random() < 0.5 ? -58 : 58), y: forkStart.y + 84 },
+        ];
+        this.skyLightningBolts.push({
+          x: lw.x,
+          y: lw.y,
+          points: pts,
+          branch,
+          ttl: 0.28,
+          maxTtl: 0.28,
+        });
+      }
+    }
+
+    for (let i = this.skyLightningBolts.length - 1; i >= 0; i--) {
+      this.skyLightningBolts[i].ttl -= dt;
+      if (this.skyLightningBolts[i].ttl <= 0) {
+        this.skyLightningBolts.splice(i, 1);
       }
     }
 
@@ -9206,6 +11663,17 @@ export class TankGameEngine {
       if (this.lowHpAlarmTimer <= 0) {
         this.lowHpAlarmTimer = 1.6;
         soundEngine.playLowHealthAlarm();
+        if (this.lowShieldVoiceCooldown <= 0) {
+          this.lowShieldVoiceCooldown = 14;
+          this.triggerRadioCallout(
+            'DIAGNÓSTICO',
+            'Blindaje crítico. Busca cobertura o reparaciones.',
+            'alert',
+            'Alerta interna, blindaje crítico. Busque cobertura inmediata.',
+            'high',
+            'alert'
+          );
+        }
       }
     } else {
       this.lowHpAlarmTimer = 0.25;
@@ -9318,7 +11786,62 @@ export class TankGameEngine {
         }
       }
     }
-    // Burning Napalm zones (DOT fire damage + smoke/ember plumes)
+    // Cataclysmic Weather & Solar EMP Flares
+    if (this.elapsedSeconds > 25 && Math.random() < 0.0018 && !this.activeEvent) {
+      const kinds: ArenaEventKind[] = ['cataclysmic_ion_storm', 'solar_emp_flare', 'lightning_storm', 'overcharge_storm'];
+      const chosen = kinds[Math.floor(Math.random() * kinds.length)];
+      const labels: Record<ArenaEventKind, string> = {
+        none: '',
+        meteor_shower: 'LLUVIA DE METEORITOS',
+        blackout: 'APAGÓN TÁCTICO',
+        overcharge_storm: 'TORMENTA DE SOBRECARGA',
+        electric_fog: 'NIEBLA ELÉCTRICA',
+        artillery_barrage: 'BARRERA DE ARTILLERÍA',
+        lightning_storm: 'TORMENTA ELÉCTRICA',
+        fire_storm: 'TORMENTA DE FUEGO',
+        cataclysmic_ion_storm: '⚠ TORMENTA DE IONES CATACLÍSMICA',
+        solar_emp_flare: '⚠ BENGALA SOLAR EMP',
+      };
+      this.activeEvent = {
+        kind: chosen,
+        label: labels[chosen],
+        remaining: 24,
+      };
+      soundEngine.playTacticalVoiceComms('boss_alert');
+      this.triggerRadioCallout(
+        'MANDO · ALERTA',
+        labels[chosen],
+        'alert',
+        `Alerta climática prioritaria: ${labels[chosen].replace(/⚠\s*/g, '')}. Cambio.`,
+        'high',
+        'alert'
+      );
+      this.particles.spawnFloatingText(
+        this.map.width / 2,
+        this.map.height / 2,
+        45,
+        labels[chosen],
+        '#F43F5E',
+        { fontSize: 13, isCritical: true, duration: 2.2, vz: 35 }
+      );
+    }
+
+    if (this.activeEvent && (this.activeEvent.kind === 'cataclysmic_ion_storm' || this.activeEvent.kind === 'solar_emp_flare')) {
+      this.stormTickCooldown = (this.stormTickCooldown ?? 0.9) - dt;
+      if (this.stormTickCooldown <= 0) {
+        this.stormTickCooldown = 1.1;
+        const isEmp = this.activeEvent.kind === 'solar_emp_flare';
+        for (const t of this.tanks) {
+          if (!t.alive || t.downed || t.dying) continue;
+          if (isEmp) {
+            t.abilityCooldown = Math.max(t.abilityCooldown, 1.8);
+            this.particles.spawnImpactDebris(t.x, t.y, t.z + 8, 0, -1, '#38BDF8', 6);
+          } else {
+            this.applyDamage(t, t.isPlayer && !this.isVersusMode() ? 5 : 14, null, 0, -1, false, 'storm', true);
+          }
+        }
+      }
+    }
     for (let i = this.napalmZones.length - 1; i >= 0; i--) {
       const nz = this.napalmZones[i];
       nz.ttl -= dt;
@@ -9326,9 +11849,12 @@ export class TankGameEngine {
       if (nz.tickTimer <= 0) {
         nz.tickTimer = 0.45;
         for (const t of this.tanks) {
-          if (!t.alive || t.downed || t.dying || this.isAlliedTeam(t) || t.z > 10) continue;
+          const isEnvFire = nz.ownerId === -1;
+          if (!t.alive || t.downed || t.dying || t.z > 10) continue;
+          if (!isEnvFire && this.isAlliedTeam(t)) continue;
           if (Math.hypot(t.x - nz.x, t.y - nz.y) <= nz.r + t.radius * 0.6) {
-            this.applyDamage(t, 16, nz.ownerId, 0, -1, false, 'napalm', false);
+            const dmg = isEnvFire && this.isAlliedTeam(t) ? 7 : 16;
+            this.applyDamage(t, dmg, isEnvFire ? null : nz.ownerId, 0, -1, false, 'napalm', false);
             this.particles.spawnImpactDebris(t.x, t.y, t.z + 6, 0, -1, '#FB923C', 3);
           }
         }
@@ -9473,13 +11999,28 @@ export class TankGameEngine {
       ctx.restore();
     }
 
-    // EMP pulse shockwaves
+    // EMP & Cryo pulse shockwaves
     for (const w of this.empWaves) {
       const alpha = Math.max(0, w.ttl / Math.max(0.01, w.maxTtl));
       ctx.save();
       ctx.globalAlpha = alpha;
       ctx.strokeStyle = '#22D3EE';
       ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(w.x, w.y, w.r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+    for (const w of this.cryoWaves) {
+      const alpha = Math.max(0, w.ttl / Math.max(0.01, w.maxTtl));
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = 'rgba(186, 230, 253, 0.14)';
+      ctx.beginPath();
+      ctx.arc(w.x, w.y, w.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#67E8F9';
+      ctx.lineWidth = 4.5;
       ctx.beginPath();
       ctx.arc(w.x, w.y, w.r, 0, Math.PI * 2);
       ctx.stroke();
@@ -9568,6 +12109,36 @@ export class TankGameEngine {
       ctx.lineTo(mx, my);
       ctx.lineTo(beam.x2, beam.y2);
       ctx.stroke();
+      ctx.restore();
+    }
+
+    // Forked Sky Lightning Bolts (multi-layered bloom stroke + incandescent white core)
+    for (const bolt of this.skyLightningBolts) {
+      const alpha = Math.max(0, bolt.ttl / Math.max(0.01, bolt.maxTtl));
+      const strokePath = (pts: { x: number; y: number }[], width: number, color: string) => {
+        if (pts.length < 2) return;
+        ctx.strokeStyle = color;
+        ctx.lineWidth = width;
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x, pts[0].y);
+        for (let k = 1; k < pts.length; k++) ctx.lineTo(pts[k].x, pts[k].y);
+        ctx.stroke();
+      };
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      ctx.globalAlpha = alpha * 0.55;
+      strokePath(bolt.points, 12, '#0284C7');
+      ctx.globalAlpha = alpha * 0.85;
+      strokePath(bolt.points, 5, '#38BDF8');
+      ctx.globalAlpha = alpha;
+      strokePath(bolt.points, 2, '#FFFFFF');
+      if (bolt.branch) {
+        ctx.globalAlpha = alpha * 0.65;
+        strokePath(bolt.branch, 4, '#38BDF8');
+        strokePath(bolt.branch, 1.5, '#E0F2FE');
+      }
       ctx.restore();
     }
 
@@ -9703,5 +12274,334 @@ export class TankGameEngine {
       tCtx.stroke();
     }
     tCtx.restore();
+  }
+
+  private enqueue3DEffect(evt: Render3DEffectEvent): void {
+    if (this.effects3DQueue.length >= 128) {
+      this.effects3DQueue.shift();
+    }
+    this.effects3DQueue.push(evt);
+  }
+
+  public drainEffects3D(): Render3DEffectEvent[] {
+    if (this.effects3DQueue.length === 0) return [];
+    const out = this.effects3DQueue;
+    this.effects3DQueue = [];
+    return out;
+  }
+
+  public setMouseWorldPos(wx: number, wy: number): void {
+    this.mousePos.x = wx;
+    this.mousePos.y = wy;
+  }
+
+  public cycleWeather(nextWeather?: WeatherType): void {
+    const order: WeatherType[] = ['clear', 'snow', 'acid_rain', 'ash', 'rain', 'sandstorm', 'heavy_fog', 'fog'];
+    const cur = this.map.weather;
+    const next = nextWeather ?? order[(order.indexOf(cur) + 1) % order.length];
+    this.map.weather = next;
+    this.particles.setWeather(next);
+  }
+
+  public getRender3DSnapshot(): Render3DSnapshot {
+    return {
+      elapsedSeconds: this.elapsedSeconds,
+      prestigeLevel: this.prestigeLevel,
+      camCenterX: this.camSrcX + this.camSrcW * 0.5,
+      camCenterY: this.camSrcY + this.camSrcH * 0.5,
+      map: this.map,
+      tanks: this.tanks.map((tank) => {
+        const pal = resolveTankPalette({
+          chassis: tank.chassis,
+          turret: tank.turret,
+          camo: tank.config?.camo ?? 'olive',
+          skin: tank.config?.skin ?? 'standard',
+          isEnemy: !tank.isPlayer && !tank.isWingman,
+          enemyTier: tank.enemyTier,
+          bossVariant: tank.bossVariant,
+        });
+        return {
+          id: tank.id,
+          isPlayer: tank.isPlayer,
+          isWingman: tank.isWingman,
+          enemyTier: tank.enemyTier,
+          chassis: tank.chassis,
+          turret: tank.turret,
+          topTurret: tank.config?.topTurret ?? 'none',
+          camoPattern:
+            tank.isPlayer && (tank.config?.skin ?? 'standard') === 'standard'
+              ? CAMO_PALETTES[tank.config?.camo ?? 'olive']?.pattern ?? 'solid'
+              : 'solid',
+          decal: tank.isPlayer ? tank.config?.decal ?? 'none' : 'none',
+          x: tank.x,
+          y: tank.y,
+          z: tank.z,
+          vx: tank.vx,
+          vy: tank.vy,
+          vz: tank.vz,
+          grounded: tank.grounded,
+          bodyAngle: tank.bodyAngle,
+          turretAngle: tank.turretAngle,
+          topTurretAngle: tank.topTurretAngle,
+          topTurretRecoil: tank.topTurretRecoil ?? 0,
+          enemyPodRecoil: tank.enemyPodRecoil ?? 0,
+          recoil: tank.recoil,
+          radius: tank.radius,
+          hp: tank.hp,
+          maxHp: tank.maxHp,
+          shield: tank.shield,
+          maxShield: tank.maxShield,
+          alive: tank.alive,
+          downed: tank.downed,
+          dying: tank.dying,
+          flashTimer: tank.flashTimer,
+          turboTimer: tank.turboTimer,
+          deflectorTimer: tank.deflectorTimer,
+          bossEnraged: tank.bossEnraged,
+          bossPhase: tank.bossPhase ?? (tank.bossPhase3 ? 3 : tank.bossEnraged ? 2 : 1),
+          bossPhase3: tank.bossPhase3,
+          bossWeakpointExposed: (tank.bossWeakpointExposedTimer ?? 0) > 0,
+          bossWpFlashRear: tank.bossWpFlashRear ?? 0,
+          bossWpFlashLeft: tank.bossWpFlashLeft ?? 0,
+          bossWpFlashRight: tank.bossWpFlashRight ?? 0,
+          bossSpecialTelegraph: tank.bossSpecialTelegraph
+            ? {
+                kind: tank.bossSpecialTelegraph.kind,
+                progress:
+                  1 -
+                  tank.bossSpecialTelegraph.timer /
+                    Math.max(0.01, tank.bossSpecialTelegraph.maxTimer),
+                angle: tank.bossSpecialTelegraph.angle,
+                sweepArc: tank.bossSpecialTelegraph.sweepArc,
+                sweepDir: tank.bossSpecialTelegraph.sweepDir,
+                radius: tank.bossSpecialTelegraph.radius,
+                count: tank.bossSpecialTelegraph.count,
+                targets: tank.bossSpecialTelegraph.targets,
+              }
+            : null,
+          cryoTimer: tank.cryoTimer,
+          bossLaserTelegraph: tank.bossLaserTelegraph,
+          bossLaserActive: tank.bossLaserActive,
+          bossLaserStartAngle: tank.bossLaserStartAngle,
+          primaryColor: pal.primary,
+          secondaryColor: pal.secondary,
+          accentColor: pal.accent,
+          glowColor: pal.glow,
+          badgeColor: tank.isPlayer
+            ? PLAYER_COLORS[tank.id % PLAYER_COLORS.length]
+            : tank.isWingman
+              ? '#38BDF8'
+              : undefined,
+          fireCooldown: tank.fireCooldown,
+          fireRate: tank.fireRate,
+          chargeRatio: tank.chargeTime && tank.chargeTime > 0.08 ? Math.min(1, tank.chargeTime / 0.82) : 0,
+          abilityRatio:
+            tank.abilityMaxCooldown > 0
+              ? Math.max(0, Math.min(1, 1 - tank.abilityCooldown / tank.abilityMaxCooldown))
+              : 1,
+          abilityReady: tank.abilityCooldown <= 0,
+        };
+      }),
+      projectiles: this.projectiles.map((p) => ({
+        id: p.id,
+        fromPlayer: p.fromPlayer,
+        weapon: p.weapon,
+        x: p.x,
+        y: p.y,
+        z: p.z,
+        vx: p.vx,
+        vy: p.vy,
+        vz: p.vz,
+        radius: p.radius,
+        color: p.color,
+        trailColor: p.trailColor,
+        isMortar: p.isMortar,
+        isCharged: p.isCharged,
+        isHoming: p.isHoming,
+        bouncedOnce: p.bouncedOnce,
+      })),
+      mines: this.mines.map((m) => ({
+        id: m.id,
+        fromPlayer: m.fromPlayer,
+        x: m.x,
+        y: m.y,
+        armTimer: m.armTimer,
+        isHeavyAT: m.isHeavyAT,
+      })),
+      pickups: this.pickups.map((pk) => ({
+        id: pk.id,
+        kind: pk.kind,
+        x: pk.x,
+        y: pk.y,
+        z: pk.z,
+      })),
+      barrels: this.barrels.map((b) => ({
+        id: b.id,
+        x: b.x,
+        y: b.y,
+        alive: b.alive,
+        flash: b.flash,
+      })),
+      supplyPods: this.supplyPods.map((sp) => ({
+        id: sp.id,
+        kind: sp.kind,
+        x: sp.x,
+        y: sp.y,
+        z: sp.z,
+        landed: sp.landed,
+        life: sp.life,
+      })),
+      isNightSector: this.isNightSector(),
+      airStrikes: this.activeAirStrikes.map((a) => ({
+        id: a.id,
+        x: a.x,
+        y: a.y,
+        z: a.z,
+        angle: a.angle,
+        rotorAngle: a.rotorAngle,
+        color: a.spec.accentColor,
+        isChopper: a.spec.isHelicopter,
+      })),
+      laserBeams: this.activeLaserBeams.map((l) => ({
+        x1: l.x1,
+        y1: l.y1,
+        x2: l.x2,
+        y2: l.y2,
+        color: l.color,
+        heat: l.heat,
+      })),
+      arcBeams: this.arcBeams.map((a) => ({
+        x1: a.x1,
+        y1: a.y1,
+        x2: a.x2,
+        y2: a.y2,
+        color: a.color,
+        ttl: a.ttl,
+        maxTtl: a.maxTtl,
+      })),
+      napalmZones: this.napalmZones.map((nz) => ({
+        x: nz.x,
+        y: nz.y,
+        r: nz.r,
+        ttl: nz.ttl,
+        maxTtl: nz.maxTtl,
+      })),
+      empWaves: this.empWaves.map((ew) => ({
+        x: ew.x,
+        y: ew.y,
+        r: ew.r,
+        maxR: ew.maxR,
+        ttl: ew.ttl,
+        maxTtl: ew.maxTtl,
+      })),
+      cryoWaves: this.cryoWaves.map((cw) => ({
+        x: cw.x,
+        y: cw.y,
+        r: cw.r,
+        maxR: cw.maxR,
+        ttl: cw.ttl,
+        maxTtl: cw.maxTtl,
+      })),
+      bossPhaseWaves: this.bossPhaseWaves.map((bw) => ({
+        x: bw.x,
+        y: bw.y,
+        r: bw.r,
+        maxR: bw.maxR,
+        color: bw.color,
+        ttl: bw.ttl,
+        maxTtl: bw.maxTtl,
+      })),
+      meteorWarnings: this.meteorWarnings.map((mw) => ({
+        x: mw.x,
+        y: mw.y,
+        timer: mw.timer,
+        maxTimer: mw.maxTimer,
+      })),
+      artilleryWarnings: this.artilleryWarnings.map((aw) => ({
+        x: aw.x,
+        y: aw.y,
+        timer: aw.timer,
+        maxTimer: aw.maxTimer,
+      })),
+      rocketWarnings: this.enemyRocketWarnings.map((rw) => ({
+        x: rw.x,
+        y: rw.y,
+        r: rw.r,
+        timer: rw.timer,
+        maxTimer: rw.maxTimer,
+        color: rw.color,
+      })),
+      lightningWarnings: this.lightningWarnings.map((lw) => ({
+        x: lw.x,
+        y: lw.y,
+        timer: lw.timer,
+        maxTimer: lw.maxTimer,
+      })),
+      skyLightningBolts: this.skyLightningBolts.map((b) => ({
+        x: b.x,
+        y: b.y,
+        points: b.points,
+        ttl: b.ttl,
+        maxTtl: b.maxTtl,
+      })),
+      conquestBases: this.conquestBases.map((b) => ({
+        id: b.id,
+        x: b.x,
+        y: b.y,
+        radius: b.radius,
+        owner: b.owner,
+        progress: b.progress,
+      })),
+      convoy: this.convoy
+        ? {
+            active: this.convoy.active,
+            x: this.convoy.x,
+            y: this.convoy.y,
+            angle: this.convoy.angle,
+            hp: this.convoy.hp,
+            maxHp: this.convoy.maxHp,
+            alive: this.convoy.alive,
+            extractX: this.convoy.extractX,
+            extractY: this.convoy.extractY,
+          }
+        : null,
+      activeEvent: this.activeEvent ? { ...this.activeEvent } : null,
+      cataclysmState:
+        this.activeEvent && (this.activeEvent.kind === 'cataclysmic_ion_storm' || this.activeEvent.kind === 'solar_emp_flare')
+          ? {
+              label: this.activeEvent.label,
+              intensity: 0.85,
+              remainingSec: Math.ceil(this.activeEvent.remaining),
+            }
+          : null,
+      biomeHazards: this.biomeHazards.map((h) => ({
+        x: h.x,
+        y: h.y,
+        radius: h.config.radius,
+        kind: h.config.kind,
+      })),
+      smokeScreens: this.smokeScreens.map((sm) => ({
+        id: sm.id,
+        x: sm.x,
+        y: sm.y,
+        r: sm.r,
+        ttl: sm.ttl,
+        maxTtl: sm.maxTtl,
+      })),
+      wallDebris: this.wallDebris.map((wd) => ({ ...wd })),
+      advancedRuins: this.particles.advancedRuins.map((r) => ({ ...r })),
+      fobSiege: this.fobSiege
+        ? {
+            active: this.fobSiege.active,
+            x: this.fobSiege.x,
+            y: this.fobSiege.y,
+            radius: this.fobSiege.radius,
+            hp: this.fobSiege.hp,
+            maxHp: this.fobSiege.maxHp,
+            underAttack: this.fobSiege.underAttackTimer > 0,
+            done: this.sectorObjective.done,
+          }
+        : null,
+    };
   }
 }

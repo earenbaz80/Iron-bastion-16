@@ -94,20 +94,21 @@ export function PauseModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="paused-modal-title"
-      className="fixed inset-0 z-40 flex items-center justify-center bg-black/80 p-3 sm:p-4"
+      className="fixed inset-0 z-40 flex items-center justify-center bg-[#021218]/82 p-2 sm:p-4 overflow-hidden"
     >
-      <div className="bevel-panel p-6 w-full max-w-md text-center space-y-4">
-        {/* Header */}
-        <div className="border-b border-slate-800 pb-3 space-y-1">
-          <div className="flex items-center justify-center gap-2 text-amber-400">
-            <Pause className="h-4 w-4 shrink-0" />
-            <h3 id="paused-modal-title" className="font-pixel text-base sm:text-lg tracking-wider">
-              PAUSED
+      <div className="bastion-panel w-full max-w-md max-h-[92dvh] flex flex-col overflow-hidden text-center">
+        {/* Header Crest */}
+        <div className="bastion-nameplate shrink-0 px-6 py-4 space-y-1">
+          <div className="flex items-center justify-center gap-2 text-cyan-200">
+            <Pause className="h-4 w-4 shrink-0 text-orange-400" />
+            <h3 id="paused-modal-title" className="font-tactical font-bold uppercase text-lg tracking-[0.2em] text-white">
+              PAUSA TÁCTICA
             </h3>
           </div>
-          <p className="text-[11px] text-slate-400">{subtitle}</p>
+          <p className="text-[11px] text-cyan-200/75">{subtitle}</p>
         </div>
 
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-5 space-y-4">
         {/* Tactical Synergy & Active Perks Summary */}
         {(() => {
           const p1 = profile.players[0];
@@ -115,20 +116,20 @@ export function PauseModal({
           const sec = SECONDARY_WEAPONS[profile.secondaryWeapon ?? 'missile'];
           if (!synergy && activePerks.length === 0 && !sec) return null;
           return (
-            <div className="border border-slate-800 bg-[#0D121A] p-3 text-left space-y-2">
+            <div className="bastion-subpanel p-3 text-left space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                <span className="font-semibold uppercase tracking-wider text-slate-400">
+                <span className="font-semibold uppercase tracking-wider text-cyan-300/80">
                   Equipo y Perks Activos
                 </span>
                 {sec && (
-                  <span className="text-[10px] font-bold text-rose-300">
+                  <span className="text-[10px] font-bold text-orange-300">
                     Sec: {sec.name}
                   </span>
                 )}
               </div>
               {synergy && (
-                <div className="flex items-center justify-between gap-2 border border-amber-500/40 bg-amber-950/25 px-2 py-1 text-[11px]">
-                  <span className="font-bold text-amber-200">Sinergia: {synergy.name}</span>
+                <div className="flex items-center justify-between gap-2 border border-orange-400/50 bg-orange-950/30 px-2 py-1 text-[11px]">
+                  <span className="font-bold text-orange-200">Sinergia: {synergy.name}</span>
                   <span className="font-tabular text-amber-300">{synergy.bonusLabel}</span>
                 </div>
               )}
@@ -141,7 +142,7 @@ export function PauseModal({
                       <span
                         key={perkId}
                         title={def.desc}
-                        className="border border-emerald-500/45 bg-emerald-950/35 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-200"
+                        className="border border-emerald-400/50 bg-emerald-950/40 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-200"
                       >
                         {def.name} · {def.shortLabel}
                       </span>
@@ -149,7 +150,7 @@ export function PauseModal({
                   })}
                 </div>
               ) : (
-                <div className="text-[10px] text-slate-500">
+                <div className="text-[10px] text-cyan-200/55">
                   Sin perks activos todavía. Supera sectores para elegir mejoras de combate.
                 </div>
               )}
@@ -158,20 +159,20 @@ export function PauseModal({
         })()}
 
         {/* Volume Adjustment Panel */}
-        <div className="border border-slate-800 bg-[#0D121A] p-3 text-left space-y-3">
-          <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+        <div className="bastion-subpanel p-3 text-left space-y-3">
+          <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-cyan-300/80">
             <span>Control de Volumen</span>
-            <span className="text-[10px] font-normal text-amber-300/80">Música en pausa</span>
+            <span className="text-[10px] font-normal text-orange-300/90">Música en pausa</span>
           </div>
 
           {/* Master Volume */}
           <div className="space-y-1">
             <div className="flex items-center justify-between text-xs">
-              <span className="flex items-center gap-1.5 text-slate-200 font-medium">
-                <Volume2 className="h-3.5 w-3.5 text-amber-400 shrink-0" />
+              <span className="flex items-center gap-1.5 text-cyan-50 font-medium">
+                <Volume2 className="h-3.5 w-3.5 text-cyan-300 shrink-0" />
                 Volumen Maestro
               </span>
-              <span className="font-tabular text-amber-300 font-bold">{masterPct}%</span>
+              <span className="font-tabular text-cyan-200 font-bold">{masterPct}%</span>
             </div>
             <input
               type="range"
@@ -184,7 +185,7 @@ export function PauseModal({
               onPointerUp={() => {
                 if (profile.sfxEnabled && masterPct > 0) soundEngine.playCountdownTick(false);
               }}
-              className="w-full h-1.5 bg-slate-800 accent-amber-400 cursor-pointer"
+              className="w-full h-1.5 bg-[#083344] accent-cyan-400 cursor-pointer"
             />
           </div>
 
@@ -194,17 +195,17 @@ export function PauseModal({
               <button
                 type="button"
                 onClick={handleToggleMusic}
-                className="flex items-center gap-1.5 text-slate-200 hover:text-white font-medium"
+                className="flex items-center gap-1.5 text-cyan-50 hover:text-white font-medium"
                 title={profile.musicEnabled ? 'Silenciar música' : 'Activar música'}
               >
                 {profile.musicEnabled ? (
-                  <Music className="h-3.5 w-3.5 text-amber-400 shrink-0" />
+                  <Music className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
                 ) : (
-                  <VolumeX className="h-3.5 w-3.5 text-slate-500 shrink-0" />
+                  <VolumeX className="h-3.5 w-3.5 text-cyan-200/40 shrink-0" />
                 )}
                 <span>Música</span>
               </button>
-              <span className="font-tabular text-slate-300">
+              <span className="font-tabular text-cyan-200/80">
                 {profile.musicEnabled ? `${musicPct}%` : 'Mute'}
               </span>
             </div>
@@ -216,7 +217,7 @@ export function PauseModal({
               aria-label="Volumen de Música"
               value={profile.musicEnabled ? musicPct : 0}
               onChange={(e) => handleMusicVolumeChange(Number(e.target.value))}
-              className="w-full h-1.5 bg-slate-800 accent-amber-400 cursor-pointer"
+              className="w-full h-1.5 bg-[#083344] accent-emerald-400 cursor-pointer"
             />
           </div>
 
@@ -226,17 +227,17 @@ export function PauseModal({
               <button
                 type="button"
                 onClick={handleToggleSfx}
-                className="flex items-center gap-1.5 text-slate-200 hover:text-white font-medium"
+                className="flex items-center gap-1.5 text-cyan-50 hover:text-white font-medium"
                 title={profile.sfxEnabled ? 'Silenciar efectos' : 'Activar efectos'}
               >
                 {profile.sfxEnabled ? (
-                  <Volume2 className="h-3.5 w-3.5 text-sky-400 shrink-0" />
+                  <Volume2 className="h-3.5 w-3.5 text-orange-400 shrink-0" />
                 ) : (
-                  <VolumeX className="h-3.5 w-3.5 text-slate-500 shrink-0" />
+                  <VolumeX className="h-3.5 w-3.5 text-cyan-200/40 shrink-0" />
                 )}
                 <span>Efectos (SFX)</span>
               </button>
-              <span className="font-tabular text-slate-300">
+              <span className="font-tabular text-cyan-200/80">
                 {profile.sfxEnabled ? `${sfxPct}%` : 'Mute'}
               </span>
             </div>
@@ -251,7 +252,7 @@ export function PauseModal({
               onPointerUp={() => {
                 if (sfxPct > 0) soundEngine.playCountdownTick(false);
               }}
-              className="w-full h-1.5 bg-slate-800 accent-sky-400 cursor-pointer"
+              className="w-full h-1.5 bg-[#083344] accent-orange-400 cursor-pointer"
             />
           </div>
         </div>
@@ -261,7 +262,7 @@ export function PauseModal({
           <button
             type="button"
             onClick={onResume}
-            className="bevel-btn w-full bg-amber-500 hover:bg-amber-400 text-slate-950 border-amber-300 py-2 text-xs font-bold flex items-center justify-center gap-1.5"
+            className="bastion-cta-gold w-full py-2.5 text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-1.5"
           >
             <Play className="h-3.5 w-3.5 fill-current" />
             <span>Continuar</span>
@@ -277,10 +278,10 @@ export function PauseModal({
                   autoAimEnabled: !(p.autoAimEnabled ?? false),
                 }));
               }}
-              className={`bevel-btn w-full py-2 text-xs font-semibold flex items-center justify-center gap-1.5 ${
+              className={`bastion-btn w-full py-2 text-xs font-semibold flex items-center justify-center gap-1.5 ${
                 autoAimOn
-                  ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300'
-                  : 'bg-slate-800 hover:bg-slate-700 text-slate-300'
+                  ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200'
+                  : 'text-cyan-100'
               }`}
             >
               <Crosshair className="h-3.5 w-3.5" />
@@ -295,7 +296,7 @@ export function PauseModal({
                 hapticsEngine.uiTap();
                 onOpenPhotoMode();
               }}
-              className="bevel-btn w-full bg-amber-500/15 hover:bg-amber-500/30 border-amber-400/70 text-amber-200 py-2 text-xs font-semibold flex items-center justify-center gap-1.5"
+              className="bastion-btn w-full border-orange-400/60 bg-orange-500/15 hover:bg-orange-500/25 text-orange-200 py-2 text-xs font-semibold flex items-center justify-center gap-1.5"
             >
               <Camera className="h-3.5 w-3.5" />
               <span>Modo Foto Táctico</span>
@@ -309,7 +310,7 @@ export function PauseModal({
                 hapticsEngine.uiTap();
                 onOpenSettings();
               }}
-              className="bevel-btn w-full bg-sky-600/25 hover:bg-sky-600/40 border-sky-400/70 text-sky-200 py-2 text-xs font-semibold flex items-center justify-center gap-1.5"
+              className="bastion-btn w-full border-cyan-400/60 bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-100 py-2 text-xs font-semibold flex items-center justify-center gap-1.5"
             >
               <Sliders className="h-3.5 w-3.5" />
               <span>Configuración y HUD</span>
@@ -319,7 +320,7 @@ export function PauseModal({
           <button
             type="button"
             onClick={onRestart}
-            className="bevel-btn w-full bg-slate-800 hover:bg-slate-700 text-white py-2 text-xs font-semibold flex items-center justify-center gap-1.5"
+            className="bastion-btn w-full text-cyan-50 py-2 text-xs font-semibold flex items-center justify-center gap-1.5"
           >
             <RotateCcw className="h-3.5 w-3.5" />
             <span>{restartLabel}</span>
@@ -331,10 +332,11 @@ export function PauseModal({
               hapticsEngine.uiTap();
               onExitToMenu();
             }}
-            className="bevel-btn w-full bg-slate-900 hover:bg-slate-800 text-slate-300 py-2 text-xs font-semibold"
+            className="bastion-btn w-full bg-[#041d26] hover:bg-[#072e3b] text-cyan-200/80 py-2 text-xs font-semibold"
           >
             Volver al Menú
           </button>
+        </div>
         </div>
       </div>
     </div>

@@ -68,6 +68,7 @@ export default function App() {
       profile.sfxVolume ?? 0.85
     );
     soundEngine.setJukeboxTrack(profile.jukeboxTrack ?? 'auto');
+    soundEngine.setAmbientEnabled(profile.ambientAudioEnabled ?? true);
     hapticsEngine.setEnabled(profile.hapticsEnabled ?? true);
   }, [profile]);
 
@@ -316,7 +317,7 @@ export default function App() {
   }, []);
 
   return (
-    <div className="relative min-h-screen bg-[#090C11] text-slate-100">
+    <div className="relative min-h-screen bg-[#051f28] text-cyan-50">
       {screen === 'TITLE_MENU' ? (
         <TitleMenu
           profile={profile}
@@ -336,6 +337,9 @@ export default function App() {
           onClaimWeekly={handleClaimWeekly}
           onClaimStreak={handleClaimStreak}
           onRenamePlayer={handleRenamePlayer}
+          onSelectSecondaryWeapon={(kind) =>
+            updateProfile((prev) => ({ ...prev, secondaryWeapon: kind }))
+          }
           onStartGame={handleStartGame}
           onOpenGarage={() => {
             soundEngine.unlock();

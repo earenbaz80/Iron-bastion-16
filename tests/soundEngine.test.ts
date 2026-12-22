@@ -14,6 +14,9 @@ interface RecordedOscillator {
 function installMockAudioWindow() {
   const oscillators: RecordedOscillator[] = [];
   const bufferSources: { startTimes: number[]; filterTypes: BiquadFilterType[]; filterFreqs: number[] }[] = [];
+  const filters: { type: BiquadFilterType; freqs: number[] }[] = [];
+  const waveShapers: { curve: Float32Array | null; oversample: OverSampleType }[] = [];
+  const compressors: { ratio: number; threshold: number }[] = [];
 
   class FakeAudioParam {
     value = 0;
@@ -92,6 +95,7 @@ function installMockAudioWindow() {
         type: 'lowpass' as BiquadFilterType,
         freqs: [] as number[],
       };
+      filters.push(filterRec);
       return {
         get type() {
           return filterRec.type;
@@ -100,8 +104,60 @@ function installMockAudioWindow() {
           filterRec.type = t;
         },
         frequency: new FakeAudioParam((v) => filterRec.freqs.push(v)),
+        Q: new FakeAudioParam(),
+        gain: new FakeAudioParam(),
         connect: () => {},
         _rec: filterRec,
+      };
+    }
+
+    createWaveShaper() {
+      const shaperRec: { curve: Float32Array | null; oversample: OverSampleType } = {
+        curve: null,
+        oversample: 'none',
+      };
+      waveShapers.push(shaperRec);
+      return {
+        get curve() {
+          return shaperRec.curve;
+        },
+        set curve(c: Float32Array | null) {
+          shaperRec.curve = c;
+        },
+        get oversample() {
+          return shaperRec.oversample;
+        },
+        set oversample(o: OverSampleType) {
+          shaperRec.oversample = o;
+        },
+        connect: () => {},
+      };
+    }
+
+    createDynamicsCompressor() {
+      const compRec = { ratio: 1, threshold: 0 };
+      compressors.push(compRec);
+      return {
+        threshold: {
+          get value() {
+            return compRec.threshold;
+          },
+          set value(v: number) {
+            compRec.threshold = v;
+          },
+        },
+        knee: { value: 0 },
+        ratio: {
+          get value() {
+            return compRec.ratio;
+          },
+          set value(v: number) {
+            compRec.ratio = v;
+          },
+        },
+        attack: { value: 0 },
+        release: { value: 0 },
+        connect: () => {},
       };
     }
 
@@ -132,7 +188,7 @@ function installMockAudioWindow() {
     clearInterval: () => {},
   };
 
-  return { oscillators, bufferSources };
+  return { oscillators, bufferSources, filters, waveShapers, compressors };
 }
 
 afterEach(() => {
@@ -222,6 +278,9 @@ describe('SoundEngine pause & volume controls', () => {
       showKillFeed: true,
       showSquadStrip: false,
       compactTopBar: true,
+      touchLeftHanded: false,
+      touchOpacity: 0.9,
+      touchScale: 1,
     });
 
     expect(resolveHudOpacityClass(0.25)).toBe('opacity-25');
@@ -298,35 +357,32 @@ describe('SoundEngine chiptune laser cannon & high-energy impact SFX', () => {
     }).not.toThrow();
   });
 
-  it('synthesizes layered chiptune oscillators and delayed sweeps for laser & impact SFX', () => {
+  it('synthesizes layered modern oscillators and filtered noise bursts for laser & impact SFX', () => {
     const { oscillators, bufferSources } = installMockAudioWindow();
     const engine = new SoundEngine();
 
     engine.playShot('laser');
-    expect(oscillators.length).toBe(CHIPTUNE_SFX_PRESETS.laser_cannon.tones.length);
-    expect(bufferSources.length).toBe(CHIPTUNE_SFX_PRESETS.laser_cannon.noises.length);
-    expect(oscillators[0].type).toBe('square');
-    expect(oscillators[1].startFreqs[0]).toBe(1760);
-    expect(oscillators[1].rampFreqs[0]).toBeCloseTo(246.94, 2);
-    expect(oscillators[2].detunes[0]).toBe(14);
-    expect(oscillators[1].startTimes[0]).toBeGreaterThan(oscillators[0].startTimes[0]);
+    expect(oscillators.length).toBe(2);
+    expect(bufferSources.length).toBe(2);
+    expect(oscillators.map((o) => o.type)).toEqual(['sine', 'sawtooth']);
+    expect(oscillators[0].startFreqs[0]).toBe(240);
+    expect(oscillators[0].rampFreqs[0]).toBe(52);
+    expect(oscillators[1].startFreqs[0]).toBe(1280);
+    expect(oscillators[1].rampFreqs[0]).toBe(190);
+    expect(bufferSources[0].filterTypes).toContain('bandpass');
+    expect(bufferSources[0].filterFreqs[0]).toBe(2400);
 
     oscillators.length = 0;
     bufferSources.length = 0;
 
     engine.playHighEnergyImpact('plasma_crit', 1.1);
-    expect(oscillators.length).toBe(CHIPTUNE_SFX_PRESETS.high_energy_plasma.tones.length);
-    expect(bufferSources.length).toBe(CHIPTUNE_SFX_PRESETS.high_energy_plasma.noises.length);
-    expect(oscillators.map((o) => o.type)).toEqual([
-      'sawtooth',
-      'square',
-      'triangle',
-      'square',
-      'square',
-    ]);
-    // Verify staggered chiptune arpeggio sparks trigger after the initial slam
-    expect(oscillators[4].startTimes[0]).toBeGreaterThan(oscillators[3].startTimes[0]);
-    expect(oscillators[3].startTimes[0]).toBeGreaterThan(oscillators[0].startTimes[0]);
+    expect(oscillators.length).toBe(1);
+    expect(bufferSources.length).toBe(2);
+    expect(oscillators[0].type).toBe('sine');
+    expect(oscillators[0].startFreqs[0]).toBe(155);
+    expect(oscillators[0].rampFreqs[0]).toBe(38);
+    expect(bufferSources[0].filterTypes).toContain('bandpass');
+    expect(bufferSources[0].filterFreqs[0]).toBe(1450);
   });
 
   it('skips laser and high-energy SFX synthesis when SFX are muted', () => {
@@ -538,5 +594,66 @@ describe('SoundEngine chiptune laser cannon & high-energy impact SFX', () => {
     expect(invalid.prestigeLevel).toBe(20);
   });
 });
+
+describe('Tactical military radio comms (100% offline)', () => {
+  it('synthesizes PTT squelch, VHF static carrier bed, intercom hum, and telemetry comms offline', () => {
+    const headless = new SoundEngine();
+    expect(() => {
+      headless.playRadioCommsBeep();
+      headless.playRadioSquelch(true, false, 'command');
+      headless.playRadioSquelch(false, false, 'pilot');
+      headless.playTacticalVoiceComms('boss_alert');
+      headless.speakTacticalCallout('Aquí Mando, sector asegurado. Cambio.', 'high', 'command');
+      headless.stopTacticalVoice();
+    }).not.toThrow();
+
+    const { oscillators, bufferSources, filters, waveShapers, compressors } = installMockAudioWindow();
+    const engine = new SoundEngine();
+    engine.playRadioSquelch(true, true, 'pilot');
+    engine.playRadioSquelch(false, false, 'pilot');
+    expect(oscillators.length).toBeGreaterThanOrEqual(4);
+    expect(bufferSources.length).toBeGreaterThanOrEqual(4);
+    expect(waveShapers.length).toBe(1);
+    expect(waveShapers[0].oversample).toBe('2x');
+    expect(waveShapers[0].curve?.length).toBe(1024);
+    expect(compressors.length).toBe(1);
+    expect(compressors[0].ratio).toBe(14);
+    expect(filters.some((f) => f.type === 'bandpass')).toBe(true);
+
+    oscillators.length = 0;
+    bufferSources.length = 0;
+
+    engine.playRadioCommsBeep();
+    engine.playTacticalVoiceComms('boss_alert');
+    expect(oscillators.length).toBeGreaterThanOrEqual(3);
+    expect(bufferSources.some((b) => b.filterTypes.includes('bandpass'))).toBe(true);
+
+    oscillators.length = 0;
+    bufferSources.length = 0;
+
+    engine.speakTacticalCallout('Contacto blindado en el sector, cambio.', 'high', 'alert');
+    expect(engine.isRadioTransmitting()).toBe(true);
+    expect(bufferSources.length).toBeGreaterThanOrEqual(2);
+    expect(oscillators.length).toBeGreaterThanOrEqual(3);
+
+    engine.stopTacticalVoice();
+    expect(engine.isRadioTransmitting()).toBe(false);
+  });
+
+  it('skips offline radio voice synthesis when SFX are muted', () => {
+    const { oscillators, bufferSources } = installMockAudioWindow();
+    const engine = new SoundEngine();
+    engine.setSettings(true, false);
+
+    engine.playRadioSquelch(true, false, 'wingman');
+    engine.playTacticalVoiceComms('boss_alert');
+    engine.speakTacticalCallout('Mensaje silenciado.', 'high', 'wingman');
+
+    expect(oscillators.length).toBe(0);
+    expect(bufferSources.length).toBe(0);
+    expect(engine.isRadioTransmitting()).toBe(false);
+  });
+});
+
 
 

@@ -6,6 +6,54 @@ export interface Crater {
   x: number;
   y: number;
   r: number;
+  age: number;
+  maxEmberLife: number;
+  seed: number;
+  smokeTimer: number;
+}
+
+export type InteractiveFloraKind =
+  | 'grass'
+  | 'fern'
+  | 'shrub'
+  | 'flower'
+  | 'dune_grass'
+  | 'scrub'
+  | 'cactus_bud'
+  | 'sea_grass'
+  | 'reed'
+  | 'palm_fern'
+  | 'frost_fern'
+  | 'ice_crystal'
+  | 'snow_tuft'
+  | 'ash_shrub'
+  | 'ember_crystal'
+  | 'char_reed'
+  | 'moss_patch'
+  | 'tech_crystal';
+
+export interface InteractiveFlora {
+  x: number;
+  y: number;
+  kind: InteractiveFloraKind;
+  phase: number;
+  scale: number;
+  variant: number;
+  deflectX: number;
+  deflectY: number;
+  velX: number;
+  velY: number;
+}
+
+export interface AdvancedRuinDecal {
+  id: number;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  angle: number;
+  style: number; // 0: broken wall, 1: reinforced pillar, 2: vaulted arch
+  seed: number;
 }
 
 export interface RubbleDecal {
@@ -14,6 +62,7 @@ export interface RubbleDecal {
   size: number;
   color: string;
   shade: string;
+  angle?: number;
 }
 
 export interface TreadMark {
@@ -110,6 +159,9 @@ export interface Shrapnel {
   size: number;
   life: number;
   maxLife: number;
+  angle?: number;
+  spin?: number;
+  shape?: number;
 }
 
 export interface Smoke {
@@ -448,6 +500,9 @@ export class WeatherAndParticleSystem {
   public flashes: MuzzleFlash[] = [];
   public blastFlares: BlastFlare[] = [];
   public movementParticles: MovementParticle[] = [];
+  public flora: InteractiveFlora[] = [];
+  public advancedRuins: AdvancedRuinDecal[] = [];
+  private nextRuinId = 1;
 
   private weather: WeatherType = 'clear';
   private biome: BiomeId = 'asphalt';
@@ -489,6 +544,19 @@ export class WeatherAndParticleSystem {
 
     for (const c of this.craters) Object.assign(c, mapPt(c.x, c.y));
     for (const rb of this.rubbleDecals) Object.assign(rb, mapPt(rb.x, rb.y));
+    for (const fl of this.flora) {
+      Object.assign(fl, mapPt(fl.x, fl.y));
+      const d = mapVec(fl.deflectX, fl.deflectY);
+      fl.deflectX = d.vx;
+      fl.deflectY = d.vy;
+      const v = mapVec(fl.velX, fl.velY);
+      fl.velX = v.vx;
+      fl.velY = v.vy;
+    }
+    for (const rn of this.advancedRuins) {
+      Object.assign(rn, mapPt(rn.x, rn.y));
+      rn.angle += deltaAngle;
+    }
     for (const tm of this.treadMarks) {
       Object.assign(tm, mapPt(tm.x, tm.y));
       tm.angle += deltaAngle;
@@ -577,6 +645,7 @@ export class WeatherAndParticleSystem {
     this.flashes = [];
     this.blastFlares = [];
     this.movementParticles = [];
+    this.populateTerrainDetails(width, height, biome);
     this.weather = weather;
     this.rainDrops = [];
     this.rainSplashes = [];
@@ -590,8 +659,8 @@ export class WeatherAndParticleSystem {
 
     // Drifting multi-lobe ground cloud shadows tuned by weather & biome
     const isLarge = this.width > 1100;
-    const isStorm = weather === 'rain' || weather === 'heavy_fog';
-    const isSand = weather === 'sandstorm';
+    const isStorm = weather === 'rain' || weather === 'acid_rain' || weather === 'heavy_fog';
+    const isSand = weather === 'sandstorm' || weather === 'ash';
     const isSnow = weather === 'snow';
     const shadowCount = isLarge
       ? isStorm
@@ -602,8 +671,8 @@ export class WeatherAndParticleSystem {
       : isStorm
         ? 9
         : 7;
-    const baseVx = isSand ? 56 : isStorm ? 30 : isSnow ? 20 : 14;
-    const baseVy = isSand ? 9 : isStorm ? 11 : isSnow ? 8 : 5;
+    const baseVx = weather === 'sandstorm' ? 56 : isStorm ? 30 : isSnow ? 20 : 14;
+    const baseVy = weather === 'sandstorm' ? 9 : isStorm ? 11 : isSnow ? 8 : 5;
     for (let i = 0; i < shadowCount; i++) {
       const layer: 'high' | 'low' = i % 3 === 0 ? 'high' : 'low';
       const speedMult = layer === 'high' ? 1.38 : 0.92;
@@ -713,21 +782,93 @@ export class WeatherAndParticleSystem {
       }
     }
 
-    if (weather === 'rain') {
+    if (weather === 'rain' || weather === 'acid_rain') {
       for (let i = 0; i < 130; i++) {
         this.rainDrops.push({
           x: Math.random() * this.width,
           y: Math.random() * this.height,
           len: 9 + Math.random() * 9,
-          speed: 470 + Math.random() * 170,
+          speed: (weather === 'acid_rain' ? 510 : 470) + Math.random() * 170,
         });
       }
-    } else if (weather === 'snow') {
+    } else if (weather === 'snow' || weather === 'ash') {
       for (let i = 0; i < 95; i++) {
         this.snowFlakes.push({
           x: Math.random() * this.width,
           y: Math.random() * this.height,
-          speedY: 36 + Math.random() * 34,
+          speedY: weather === 'ash' ? 22 + Math.random() * 24 : 36 + Math.random() * 34,
+          phase: Math.random() * Math.PI * 2,
+          size: Math.random() < 0.35 ? 3 : 2,
+        });
+      }
+    } else if (weather === 'fog') {
+      for (let i = 0; i < 24; i++) {
+        this.fogMotes.push({
+          x: Math.random() * this.width,
+          y: Math.random() * this.height,
+          vx: 10 + Math.random() * 16,
+          w: 52 + Math.random() * 88,
+          h: 10 + Math.random() * 14,
+          alpha: 0.05 + Math.random() * 0.055,
+        });
+      }
+    } else if (weather === 'heavy_fog') {
+      for (let i = 0; i < 58; i++) {
+        this.fogMotes.push({
+          x: Math.random() * this.width,
+          y: Math.random() * this.height,
+          vx: 14 + Math.random() * 24,
+          w: 84 + Math.random() * 135,
+          h: 16 + Math.random() * 22,
+          alpha: 0.08 + Math.random() * 0.09,
+        });
+      }
+    } else if (weather === 'sandstorm') {
+      const sandPalette = ['#FDE68A', '#F59E0B', '#D97706', '#FCD34D'];
+      for (let i = 0; i < 125; i++) {
+        this.sandGrains.push({
+          x: Math.random() * this.width,
+          y: Math.random() * this.height,
+          speedX: 340 + Math.random() * 240,
+          speedY: 65 + Math.random() * 90,
+          len: 5 + Math.random() * 9,
+          color: sandPalette[Math.floor(Math.random() * sandPalette.length)],
+        });
+      }
+      for (let i = 0; i < 34; i++) {
+        this.fogMotes.push({
+          x: Math.random() * this.width,
+          y: Math.random() * this.height,
+          vx: 135 + Math.random() * 110,
+          w: 75 + Math.random() * 120,
+          h: 8 + Math.random() * 14,
+          alpha: 0.06 + Math.random() * 0.08,
+        });
+      }
+    }
+  }
+
+  public setWeather(weather: WeatherType): void {
+    this.weather = weather;
+    this.rainDrops = [];
+    this.snowFlakes = [];
+    this.fogMotes = [];
+    this.sandGrains = [];
+    if (weather === 'rain' || weather === 'acid_rain') {
+      for (let i = 0; i < 130; i++) {
+        this.rainDrops.push({
+          x: Math.random() * this.width,
+          y: Math.random() * this.height,
+          len: 9 + Math.random() * 9,
+          speed: (weather === 'acid_rain' ? 510 : 470) + Math.random() * 170,
+        });
+      }
+    } else if (weather === 'snow' || weather === 'ash') {
+      for (let i = 0; i < 95; i++) {
+        this.snowFlakes.push({
+          x: Math.random() * this.width,
+          y: Math.random() * this.height,
+          speedY: weather === 'ash' ? 22 + Math.random() * 24 : 36 + Math.random() * 34,
           phase: Math.random() * Math.PI * 2,
           size: Math.random() < 0.35 ? 3 : 2,
         });
@@ -784,10 +925,105 @@ export class WeatherAndParticleSystem {
     this.treadMarks.push({ x, y, angle, life: 5.5, maxLife: 5.5 });
   }
 
+  public populateTerrainDetails(
+    width: number,
+    height: number,
+    biome: BiomeId,
+    isValidPlacementFn?: (x: number, y: number, radius: number) => boolean
+  ): void {
+    this.flora = [];
+    this.advancedRuins = [];
+
+    const biomeKinds: Record<BiomeId, InteractiveFloraKind[]> = {
+      forest: ['grass', 'fern', 'shrub', 'flower'],
+      desert: ['dune_grass', 'scrub', 'cactus_bud', 'dune_grass'],
+      highway: ['dune_grass', 'scrub', 'grass', 'moss_patch'],
+      coast: ['sea_grass', 'reed', 'palm_fern', 'grass'],
+      glacier: ['frost_fern', 'ice_crystal', 'snow_tuft', 'ice_crystal'],
+      foundry: ['ash_shrub', 'ember_crystal', 'char_reed', 'ash_shrub'],
+      volcano: ['ember_crystal', 'char_reed', 'ash_shrub', 'ember_crystal'],
+      citadel: ['tech_crystal', 'moss_patch', 'grass', 'tech_crystal'],
+      asphalt: ['moss_patch', 'grass', 'scrub', 'tech_crystal'],
+    };
+    const kinds = biomeKinds[biome] ?? biomeKinds.asphalt;
+
+    const floraCount = Math.min(95, Math.max(58, Math.round((width * height) / 14000)));
+    const maxFloraAttempts = floraCount * 5;
+    for (let att = 0; att < maxFloraAttempts && this.flora.length < floraCount; att++) {
+      const x = 36 + Math.random() * Math.max(10, width - 72);
+      const y = 36 + Math.random() * Math.max(10, height - 72);
+      if (isValidPlacementFn && !isValidPlacementFn(x, y, 12)) continue;
+      this.flora.push({
+        x,
+        y,
+        kind: kinds[this.flora.length % kinds.length],
+        phase: Math.random() * Math.PI * 2,
+        scale: 0.85 + Math.random() * 0.55,
+        variant: Math.floor(Math.random() * 3),
+        deflectX: 0,
+        deflectY: 0,
+        velX: 0,
+        velY: 0,
+      });
+    }
+
+    const targetRuins = Math.min(12, Math.max(6, Math.round((width * height) / 105000)));
+    const maxRuinAttempts = targetRuins * 24;
+    for (let att = 0; att < maxRuinAttempts && this.advancedRuins.length < targetRuins; att++) {
+      const w = 34 + Math.random() * 36;
+      const h = 22 + Math.random() * 24;
+      const x = 96 + Math.random() * Math.max(10, width - 192);
+      const y = 96 + Math.random() * Math.max(10, height - 192);
+      const clearR = Math.max(w, h) * 0.65;
+      if (isValidPlacementFn && !isValidPlacementFn(x, y, clearR)) continue;
+      // Keep ruins nicely spaced apart so silhouettes stay legible in 2D and 3D
+      let tooClose = false;
+      for (const ex of this.advancedRuins) {
+        if (Math.hypot(ex.x - x, ex.y - y) < 115) {
+          tooClose = true;
+          break;
+        }
+      }
+      if (tooClose) continue;
+      this.advancedRuins.push({
+        id: this.nextRuinId++,
+        x,
+        y,
+        width: Math.round(w),
+        height: Math.round(h),
+        angle: Math.random() * Math.PI * 2,
+        style: this.advancedRuins.length % 3,
+        seed: Math.floor(Math.random() * 100000),
+      });
+    }
+  }
+
   public addCrater(x: number, y: number, big = false, customR?: number): void {
     const r = customR ?? (big ? 28 : 16);
     if (this.craters.length >= 140) this.craters.shift();
-    this.craters.push({ x, y, r });
+    const maxEmberLife = big ? 11 + Math.random() * 4 : 6.5 + Math.random() * 3.5;
+    this.craters.push({
+      x,
+      y,
+      r,
+      age: 0,
+      maxEmberLife,
+      seed: Math.floor(Math.random() * 100000),
+      smokeTimer: 0.08 + Math.random() * 0.25,
+    });
+    // Push nearby interactive vegetation outward with blast shockwave
+    const blastR = r * 4.2 + 28;
+    for (let i = 0; i < this.flora.length; i++) {
+      const fl = this.flora[i];
+      const dx = fl.x - x;
+      const dy = fl.y - y;
+      const dist = Math.hypot(dx, dy);
+      if (dist > 1 && dist < blastR) {
+        const push = (1 - dist / blastR) * (big ? 110 : 72);
+        fl.velX += (dx / dist) * push;
+        fl.velY += (dy / dist) * push;
+      }
+    }
   }
 
   public isPointInCrater(x: number, y: number): boolean {
@@ -813,6 +1049,7 @@ export class WeatherAndParticleSystem {
         size: 3 + Math.floor(Math.random() * 4),
         color: i % 3 === 0 ? '#475569' : i % 3 === 1 ? baseColor : '#334155',
         shade: '#0F172A',
+        angle: Math.random() * Math.PI * 2,
       });
     }
     this.addCrater(cx, cy, false, 18);
@@ -1257,6 +1494,9 @@ export class WeatherAndParticleSystem {
         size: 2 + Math.floor(Math.random() * 2),
         life: 0.35 + Math.random() * 0.25,
         maxLife: 0.6,
+        angle: Math.random() * Math.PI * 2,
+        spin: (Math.random() - 0.5) * 18,
+        shape: i % 3,
       });
     }
   }
@@ -1506,6 +1746,9 @@ export class WeatherAndParticleSystem {
         size: big ? 4 : 3,
         life: 0.65 + Math.random() * 0.45,
         maxLife: 1.1,
+        angle: Math.random() * Math.PI * 2,
+        spin: (Math.random() - 0.5) * 16,
+        shape: i % 3,
       });
     }
 
@@ -1619,6 +1862,85 @@ export class WeatherAndParticleSystem {
   public update(dt: number, isSolidGroundFn: (wx: number, wy: number) => boolean): void {
     this.elapsed += dt;
 
+    // Residual smoke & dying embers rising from cooling craters
+    for (let i = 0; i < this.craters.length; i++) {
+      const c = this.craters[i];
+      if (c.age >= c.maxEmberLife) continue;
+      c.age += dt;
+      c.smokeTimer -= dt;
+      if (c.smokeTimer <= 0) {
+        const heat = Math.max(0, 1 - c.age / c.maxEmberLife);
+        c.smokeTimer = (0.34 + (1 - heat) * 0.95) * (0.75 + Math.random() * 0.55);
+        if (this.smoke.length < 180) {
+          const ox = (Math.random() - 0.5) * c.r * 0.85;
+          const oy = (Math.random() - 0.5) * c.r * 0.55;
+          const life = 0.85 + heat * 0.75 + Math.random() * 0.45;
+          const tint =
+            this.biome === 'volcano' || this.biome === 'foundry'
+              ? heat > 0.55
+                ? '#78350F'
+                : '#292524'
+              : heat > 0.6
+                ? '#334155'
+                : '#1E293B';
+          this.smoke.push({
+            x: c.x + ox,
+            y: c.y + oy,
+            z: 2,
+            vx: (Math.random() - 0.5) * 14 + (this.weather === 'sandstorm' ? 28 : 4),
+            vy: -10 - Math.random() * 14,
+            vz: 14 + heat * 12 + Math.random() * 10,
+            r: 2.5 + heat * 2.5 + (c.r > 20 ? 1.5 : 0),
+            life,
+            maxLife: life,
+            color: tint,
+          });
+        }
+        if (heat > 0.15 && Math.random() < heat * 0.65 && this.embers.length < 220) {
+          const ox = (Math.random() - 0.5) * c.r * 0.7;
+          const oy = (Math.random() - 0.5) * c.r * 0.45;
+          const life = 0.45 + Math.random() * 0.55;
+          this.embers.push({
+            x: c.x + ox,
+            y: c.y + oy,
+            z: 2,
+            vx: (Math.random() - 0.5) * 24,
+            vy: -8 - Math.random() * 18,
+            vz: 26 + Math.random() * 34 * heat,
+            color: heat > 0.5 ? (Math.random() < 0.45 ? '#FDE047' : '#FB923C') : '#EA580C',
+            size: Math.random() < 0.3 ? 2 : 1,
+            life,
+            maxLife: life,
+          });
+        }
+      }
+    }
+
+    // Spring-damper physics for interactive vegetation (reacting to blasts & Z-axis jumps)
+    const springK = 26;
+    const damp = Math.exp(-5.8 * dt);
+    for (let i = 0; i < this.flora.length; i++) {
+      const fl = this.flora[i];
+      if (
+        Math.abs(fl.deflectX) > 0.02 ||
+        Math.abs(fl.deflectY) > 0.02 ||
+        Math.abs(fl.velX) > 0.05 ||
+        Math.abs(fl.velY) > 0.05
+      ) {
+        fl.velX += -fl.deflectX * springK * dt;
+        fl.velY += -fl.deflectY * springK * dt;
+        fl.velX *= damp;
+        fl.velY *= damp;
+        fl.deflectX += fl.velX * dt;
+        fl.deflectY += fl.velY * dt;
+        const mag = Math.hypot(fl.deflectX, fl.deflectY);
+        if (mag > 16) {
+          fl.deflectX = (fl.deflectX / mag) * 16;
+          fl.deflectY = (fl.deflectY / mag) * 16;
+        }
+      }
+    }
+
     for (let i = this.treadMarks.length - 1; i >= 0; i--) {
       this.treadMarks[i].life -= dt;
       if (this.treadMarks[i].life <= 0) this.treadMarks.splice(i, 1);
@@ -1710,11 +2032,15 @@ export class WeatherAndParticleSystem {
       p.y += p.vy * dt;
       p.vz -= 480 * dt;
       p.z += p.vz * dt;
+      if (p.spin !== undefined) {
+        p.angle = (p.angle ?? 0) + p.spin * dt;
+      }
       if (p.z <= 0) {
         p.z = 0;
         p.vz = Math.abs(p.vz) * 0.45;
         p.vx *= 0.68;
         p.vy *= 0.68;
+        if (p.spin !== undefined) p.spin *= 0.62;
       }
       if (p.life <= 0) this.shrapnel.splice(i, 1);
     }
@@ -1775,7 +2101,7 @@ export class WeatherAndParticleSystem {
     }
 
     // Weather simulation
-    if (this.weather === 'rain') {
+    if (this.weather === 'rain' || this.weather === 'acid_rain') {
       this.lightningTimer -= dt;
       if (this.lightningTimer <= 0) {
         this.lightningFlash = 0.22;
@@ -1806,10 +2132,10 @@ export class WeatherAndParticleSystem {
         this.rainSplashes[i].life -= dt;
         if (this.rainSplashes[i].life <= 0) this.rainSplashes.splice(i, 1);
       }
-    } else if (this.weather === 'snow') {
+    } else if (this.weather === 'snow' || this.weather === 'ash') {
       for (const fl of this.snowFlakes) {
         fl.y += fl.speedY * dt;
-        fl.x += (Math.sin(this.elapsed * 2 + fl.phase) * 24 + 18) * dt;
+        fl.x += (Math.sin(this.elapsed * 2 + fl.phase) * 24 + (this.weather === 'ash' ? 10 : 18)) * dt;
         if (fl.y > this.height) {
           fl.y = -4;
           fl.x = Math.random() * this.width;
@@ -1999,7 +2325,384 @@ export class WeatherAndParticleSystem {
     }
   }
 
-  public renderGroundDecals(ctx: CanvasRenderingContext2D, biome: BiomeId): void {
+  public renderGroundDecals(
+    ctx: CanvasRenderingContext2D,
+    biome: BiomeId,
+    tanks?: { x: number; y: number; z: number }[]
+  ): void {
+    // 1. Biome-aware Advanced Ruins (synchronized with 3D renderer)
+    const ruinStone =
+      biome === 'glacier'
+        ? { shadow: '#334155', base: '#64748B', top: '#94A3B8', cap: '#E0F2FE', rust: '#0EA5E9' }
+        : biome === 'desert' || biome === 'highway'
+          ? { shadow: '#452A14', base: '#8C6B48', top: '#B9986E', cap: '#D6BE96', rust: '#9A3412' }
+          : biome === 'volcano' || biome === 'foundry'
+            ? { shadow: '#1C1917', base: '#3F3A38', top: '#57534E', cap: '#EA580C', rust: '#F97316' }
+            : biome === 'forest'
+              ? { shadow: '#1F2933', base: '#4B5563', top: '#6B7280', cap: '#22C55E', rust: '#B45309' }
+              : biome === 'coast'
+                ? { shadow: '#1E293B', base: '#64748B', top: '#94A3B8', cap: '#14B8A6', rust: '#92400E' }
+                : biome === 'citadel'
+                  ? { shadow: '#0F172A', base: '#334155', top: '#475569', cap: '#38BDF8', rust: '#6366F1' }
+                  : { shadow: '#111827', base: '#374151', top: '#64748B', cap: '#4D7C0F', rust: '#C2410C' };
+
+    for (const ruin of this.advancedRuins) {
+      const hw = ruin.width * 0.5;
+      const hh = ruin.height * 0.5;
+      ctx.save();
+      ctx.translate(Math.round(ruin.x), Math.round(ruin.y));
+      ctx.rotate(ruin.angle);
+
+      // Soft directional contact shadow
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.36)';
+      ctx.fillRect(-hw + 3, -hh + 4, ruin.width + 2, ruin.height + 2);
+
+      if (ruin.style === 0) {
+        // Broken concrete wall segment with stepped fracture, mortar cracks & rusty rebar
+        ctx.fillStyle = ruinStone.shadow;
+        ctx.fillRect(-hw, -hh, ruin.width, ruin.height);
+        ctx.fillStyle = ruinStone.base;
+        ctx.fillRect(-hw + 2, -hh + 2, ruin.width - 4, ruin.height - 4);
+        // Beveled upper wall ridge
+        ctx.fillStyle = ruinStone.top;
+        ctx.fillRect(-hw + 3, -hh + 3, ruin.width * 0.72, Math.max(4, ruin.height * 0.38));
+        // Fracture seam
+        ctx.fillStyle = '#0B0F17';
+        ctx.fillRect(-hw + ruin.width * 0.38, -hh + 2, 2, ruin.height - 4);
+        ctx.fillRect(-hw + ruin.width * 0.38 + 2, 0, ruin.width * 0.16, 1.5);
+        // Biome moss/snow/sand/ash patch
+        ctx.fillStyle = ruinStone.cap;
+        ctx.globalAlpha = biome === 'volcano' || biome === 'foundry' ? 0.5 : 0.72;
+        ctx.fillRect(-hw + 4, -hh + 3, Math.max(6, ruin.width * 0.28), Math.max(3, ruin.height * 0.22));
+        ctx.globalAlpha = 1;
+        // Exposed rebar steel rods
+        ctx.fillStyle = '#0F172A';
+        ctx.fillRect(hw - 3, -hh + 4, 9, 2);
+        ctx.fillRect(hw - 2, hh - 7, 7, 2);
+        ctx.fillStyle = ruinStone.rust;
+        ctx.fillRect(hw + 2, -hh + 4, 4, 2);
+        ctx.fillRect(hw + 1, hh - 7, 3, 2);
+      } else if (ruin.style === 1) {
+        // Reinforced octagonal/beveled bunker pillar with bolted collar & rubble base
+        ctx.fillStyle = ruinStone.shadow;
+        ctx.fillRect(-hw * 0.85, -hh * 0.85, ruin.width * 0.85, ruin.height * 0.85);
+        ctx.fillStyle = ruinStone.base;
+        ctx.fillRect(-hw * 0.72, -hh * 0.72, ruin.width * 0.72, ruin.height * 0.72);
+        ctx.fillStyle = ruinStone.top;
+        ctx.fillRect(-hw * 0.52, -hh * 0.52, ruin.width * 0.52, ruin.height * 0.52);
+        // Central socket & bolts
+        ctx.fillStyle = '#0F172A';
+        ctx.fillRect(-hw * 0.22, -hh * 0.22, ruin.width * 0.22, ruin.height * 0.22);
+        ctx.fillStyle = '#CBD5E1';
+        const bx = Math.round(hw * 0.54);
+        const by = Math.round(hh * 0.54);
+        ctx.fillRect(-bx, -by, 2, 2);
+        ctx.fillRect(bx - 2, -by, 2, 2);
+        ctx.fillRect(-bx, by - 2, 2, 2);
+        ctx.fillRect(bx - 2, by - 2, 2, 2);
+        // Biome cap accent
+        ctx.fillStyle = ruinStone.cap;
+        ctx.globalAlpha = 0.65;
+        ctx.fillRect(-hw * 0.5, -hh * 0.5, Math.max(5, ruin.width * 0.24), Math.max(3, ruin.height * 0.2));
+        ctx.globalAlpha = 1;
+      } else {
+        // Low ruined vaulted masonry arch / gateway piers
+        const pierW = Math.max(8, Math.round(ruin.width * 0.28));
+        ctx.fillStyle = ruinStone.shadow;
+        ctx.fillRect(-hw, -hh * 0.8, pierW, ruin.height * 0.8);
+        ctx.fillRect(hw - pierW, -hh * 0.8, pierW, ruin.height * 0.8);
+        ctx.fillStyle = ruinStone.base;
+        ctx.fillRect(-hw + 2, -hh * 0.72, pierW - 4, ruin.height * 0.72);
+        ctx.fillRect(hw - pierW + 2, -hh * 0.72, pierW - 4, ruin.height * 0.72);
+        // Broken lintel span curving overhead
+        ctx.fillStyle = ruinStone.base;
+        ctx.fillRect(-hw + 1, -hh * 0.5, ruin.width - 2, Math.max(6, ruin.height * 0.42));
+        ctx.fillStyle = ruinStone.top;
+        ctx.fillRect(-hw + 3, -hh * 0.46, ruin.width * 0.65, Math.max(3, ruin.height * 0.18));
+        ctx.fillStyle = 'rgba(0,0,0,0.42)';
+        ctx.beginPath();
+        ctx.ellipse(0, hh * 0.12, ruin.width * 0.24, Math.max(3, ruin.height * 0.22), 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = ruinStone.cap;
+        ctx.globalAlpha = 0.7;
+        ctx.fillRect(-hw + 4, -hh * 0.46, Math.max(6, ruin.width * 0.22), 3);
+        ctx.globalAlpha = 1;
+      }
+
+      // Grounded corner pebbles
+      ctx.fillStyle = ruinStone.top;
+      ctx.fillRect(-hw - 4, hh - 2, 3, 2);
+      ctx.fillRect(hw + 2, -hh + 1, 2, 3);
+      ctx.restore();
+    }
+
+    // 2. Detailed Organic Craters with slowly cooling embers & soot halos
+    const craterDark =
+      biome === 'desert' || biome === 'highway'
+        ? '#3B2816'
+        : biome === 'forest'
+          ? '#241A10'
+          : biome === 'glacier'
+            ? '#334155'
+            : '#090C12';
+    const craterMid =
+      biome === 'desert' || biome === 'highway'
+        ? '#523820'
+        : biome === 'forest'
+          ? '#3A2B1B'
+          : biome === 'glacier'
+            ? '#475569'
+            : '#161C26';
+    const craterRim =
+      biome === 'desert' || biome === 'highway'
+        ? '#926B41'
+        : biome === 'forest'
+          ? '#57442E'
+          : biome === 'glacier'
+            ? '#94A3B8'
+            : '#334155';
+
+    for (const c of this.craters) {
+      const cx = Math.round(c.x);
+      const cy = Math.round(c.y);
+      const r = Math.round(c.r);
+      const ry = Math.round(r * 0.72);
+      const heat = Math.max(0, 1 - c.age / Math.max(0.1, c.maxEmberLife));
+      const lobes = 10;
+
+      // Soft outer scorch halo
+      ctx.save();
+      ctx.globalAlpha = 0.36 + heat * 0.12;
+      ctx.fillStyle = craterDark;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, r + 6, ry + 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // Irregular jagged raised blast rim
+      ctx.fillStyle = craterRim;
+      ctx.beginPath();
+      for (let k = 0; k < lobes; k++) {
+        const ang = (Math.PI * 2 * k) / lobes;
+        const jag = 0.92 + 0.18 * Math.abs(Math.sin(c.seed * 0.13 + k * 2.17));
+        const px = cx + Math.cos(ang) * (r + 2) * jag;
+        const py = cy + Math.sin(ang) * (ry + 1.5) * jag;
+        if (k === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+
+      // Top rim highlight for 3D depth
+      ctx.save();
+      ctx.strokeStyle = 'rgba(226, 232, 240, 0.24)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy - 1, r + 1, ry, 0, Math.PI * 1.1, Math.PI * 1.9);
+      ctx.stroke();
+      ctx.restore();
+
+      // Outer scorched depression
+      ctx.fillStyle = craterMid;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy + 1, r - 1, Math.max(2, ry - 1), 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Deep inner cavity
+      ctx.fillStyle = craterDark;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy + 1, r * 0.68, Math.max(2, ry * 0.64), 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Seeded radial fissure cracks
+      ctx.strokeStyle = craterDark;
+      ctx.lineWidth = 1.5;
+      for (let f = 0; f < 4; f++) {
+        const ang = ((c.seed + f * 97) % 360) * (Math.PI / 180);
+        const r1 = r * 0.62;
+        const r2 = r + 3 + (f % 2) * 3;
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(ang) * r1, cy + Math.sin(ang) * r1 * 0.72);
+        ctx.lineTo(cx + Math.cos(ang) * r2, cy + Math.sin(ang) * r2 * 0.72);
+        ctx.stroke();
+      }
+
+      // Scattered blast pebbles
+      ctx.fillStyle = craterRim;
+      for (let p = 0; p < 3; p++) {
+        const ang = ((c.seed + p * 123) % 360) * (Math.PI / 180);
+        const px = Math.round(cx + Math.cos(ang) * (r + 1.5));
+        const py = Math.round(cy + Math.sin(ang) * (ry + 1));
+        ctx.fillRect(px, py, 2, 2);
+      }
+
+      // Slowly cooling glowing ember core
+      if (heat > 0.02) {
+        const pulse = 0.72 + 0.28 * Math.sin(this.elapsed * 5.2 + c.seed);
+        const eAlpha = Math.min(0.85, heat * pulse);
+        ctx.save();
+        ctx.globalAlpha = eAlpha * 0.45;
+        ctx.fillStyle = '#EA580C';
+        ctx.beginPath();
+        ctx.ellipse(cx, cy + 1, Math.max(2, r * 0.36 * (0.5 + heat * 0.5)), Math.max(1.5, ry * 0.3), 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = eAlpha;
+        ctx.fillStyle = heat > 0.48 ? '#FACC15' : '#FB923C';
+        ctx.fillRect(cx - 2, cy, 4, 2);
+        if (heat > 0.65) {
+          ctx.fillStyle = '#FEF9C3';
+          ctx.fillRect(cx - 1, cy, 2, 1);
+        }
+        ctx.restore();
+      }
+    }
+
+    // 3. Biome-unique Interactive Vegetation reacting to Z-axis jumps & blasts
+    for (const flora of this.flora) {
+      let pushX = 0;
+      let pushY = 0;
+      if (tanks) {
+        for (let ti = 0; ti < tanks.length; ti++) {
+          const t = tanks[ti];
+          if (t.z > 0.5) {
+            const dx = flora.x - t.x;
+            const dy = flora.y - t.y;
+            const dist = Math.hypot(dx, dy);
+            if (dist < 82 && dist > 1) {
+              const force = (1 - dist / 82) * Math.min(12, t.z * 0.65);
+              pushX += (dx / dist) * force;
+              pushY += (dy / dist) * force;
+            }
+          }
+        }
+      }
+
+      const windAmp = this.weather === 'sandstorm' ? 4.8 : this.weather === 'rain' || this.weather === 'acid_rain' ? 3.8 : 2.1;
+      const sway = Math.sin(this.elapsed * 2.8 + flora.phase) * windAmp;
+      const tipX = Math.round(flora.x + flora.deflectX + pushX + sway);
+      const baseX = Math.round(flora.x);
+      const baseY = Math.round(flora.y);
+      const fy = Math.round(flora.y + flora.deflectY * 0.55 + pushY * 0.45);
+      const sc = flora.scale;
+
+      ctx.save();
+      // Subtle grounded tuft shadow
+      ctx.fillStyle = 'rgba(0,0,0,0.22)';
+      ctx.fillRect(baseX - 3, baseY - 1, 6, 2);
+
+      switch (flora.kind) {
+        case 'grass':
+        case 'dune_grass':
+        case 'sea_grass': {
+          const cMain =
+            flora.kind === 'dune_grass'
+              ? '#CA8A04'
+              : flora.kind === 'sea_grass'
+                ? '#0D9488'
+                : biome === 'forest'
+                  ? '#4ADE80'
+                  : '#65A30D';
+          const cTip =
+            flora.kind === 'dune_grass'
+              ? '#FDE68A'
+              : flora.kind === 'sea_grass'
+                ? '#5EEAD4'
+                : '#BBF7D0';
+          const h = Math.round(6 * sc);
+          ctx.fillStyle = cMain;
+          ctx.fillRect(tipX - 2, fy - h, 2, h);
+          ctx.fillRect(tipX + 1, fy - Math.round(h * 0.78), 2, Math.round(h * 0.78));
+          ctx.fillStyle = cTip;
+          ctx.fillRect(tipX - 2, fy - h, 2, 2);
+          break;
+        }
+        case 'fern':
+        case 'palm_fern':
+        case 'frost_fern': {
+          const cDark = flora.kind === 'frost_fern' ? '#0284C7' : flora.kind === 'palm_fern' ? '#0F766E' : '#15803D';
+          const cLight = flora.kind === 'frost_fern' ? '#BAE6FD' : flora.kind === 'palm_fern' ? '#34D399' : '#4ADE80';
+          ctx.fillStyle = cDark;
+          ctx.fillRect(tipX - 4, fy - 4, 8, 3);
+          ctx.fillRect(tipX - 1, fy - Math.round(7 * sc), 3, Math.round(6 * sc));
+          ctx.fillStyle = cLight;
+          ctx.fillRect(tipX - 3, fy - 5, 3, 2);
+          ctx.fillRect(tipX + 1, fy - 5, 3, 2);
+          break;
+        }
+        case 'flower': {
+          ctx.fillStyle = '#16A34A';
+          ctx.fillRect(tipX, fy - Math.round(6 * sc), 2, Math.round(6 * sc));
+          const petalColors = ['#FACC15', '#FB7185', '#F8FAFC'];
+          ctx.fillStyle = petalColors[flora.variant % petalColors.length];
+          ctx.fillRect(tipX - 2, fy - Math.round(7 * sc), 5, 3);
+          ctx.fillStyle = '#FEF9C3';
+          ctx.fillRect(tipX, fy - Math.round(6 * sc), 1, 1);
+          break;
+        }
+        case 'cactus_bud': {
+          ctx.fillStyle = '#166534';
+          ctx.fillRect(baseX - 2, baseY - Math.round(7 * sc), 4, Math.round(7 * sc));
+          ctx.fillRect(baseX - 4, baseY - 5, 2, 3);
+          ctx.fillRect(baseX + 2, baseY - 6, 2, 3);
+          ctx.fillStyle = '#F472B6';
+          ctx.fillRect(baseX - 1, baseY - Math.round(8 * sc), 2, 2);
+          break;
+        }
+        case 'reed':
+        case 'char_reed': {
+          const stem = flora.kind === 'char_reed' ? '#44403C' : '#65A30D';
+          const head = flora.kind === 'char_reed' ? '#F97316' : '#78350F';
+          const h = Math.round(9 * sc);
+          ctx.fillStyle = stem;
+          ctx.fillRect(tipX, fy - h, 1.5, h);
+          ctx.fillRect(tipX + 2, fy - Math.round(h * 0.72), 1.5, Math.round(h * 0.72));
+          ctx.fillStyle = head;
+          ctx.fillRect(tipX - 0.5, fy - h - 1, 2.5, 3);
+          break;
+        }
+        case 'ice_crystal':
+        case 'ember_crystal':
+        case 'tech_crystal': {
+          const body =
+            flora.kind === 'ember_crystal' ? '#EA580C' : flora.kind === 'tech_crystal' ? '#6366F1' : '#38BDF8';
+          const glint =
+            flora.kind === 'ember_crystal' ? '#FDE047' : flora.kind === 'tech_crystal' ? '#7DD3FC' : '#E0F2FE';
+          const h = Math.round(8 * sc);
+          ctx.fillStyle = body;
+          ctx.fillRect(baseX - 2, baseY - h, 3, h);
+          ctx.fillRect(baseX + 1, baseY - Math.round(h * 0.6), 2, Math.round(h * 0.6));
+          ctx.fillStyle = glint;
+          ctx.fillRect(baseX - 1, baseY - h + 1, 1.5, Math.max(2, h - 4));
+          break;
+        }
+        case 'snow_tuft':
+        case 'moss_patch': {
+          ctx.fillStyle = flora.kind === 'snow_tuft' ? '#E2E8F0' : '#4D7C0F';
+          ctx.fillRect(baseX - 4, baseY - 3, 8, 3);
+          ctx.fillStyle = flora.kind === 'snow_tuft' ? '#FFFFFF' : '#84CC16';
+          ctx.fillRect(baseX - 2, baseY - 4, 4, 2);
+          break;
+        }
+        case 'scrub':
+        case 'ash_shrub':
+        case 'shrub':
+        default: {
+          const dark = flora.kind === 'ash_shrub' ? '#292524' : flora.kind === 'scrub' ? '#57534E' : '#166534';
+          const light = flora.kind === 'ash_shrub' ? '#57534E' : flora.kind === 'scrub' ? '#A8A29E' : '#22C55E';
+          ctx.fillStyle = dark;
+          ctx.fillRect(tipX - 4, fy - 4, 8, 4);
+          ctx.fillStyle = light;
+          ctx.fillRect(tipX - 3, fy - 5, 5, 2);
+          if (flora.kind === 'ash_shrub') {
+            ctx.fillStyle = '#FB923C';
+            ctx.fillRect(tipX + 1, fy - 4, 1.5, 1.5);
+          }
+          break;
+        }
+      }
+      ctx.restore();
+    }
+
     // Tread marks
     for (const tm of this.treadMarks) {
       const alpha = Math.max(0, (tm.life / tm.maxLife) * 0.28);
@@ -2032,76 +2735,38 @@ export class WeatherAndParticleSystem {
       ctx.restore();
     }
 
-    // Permanent soot craters (tactical slowdown terrain)
-    const craterDark =
-      biome === 'desert' || biome === 'highway'
-        ? '#3B2816'
-        : biome === 'forest'
-          ? '#241A10'
-          : '#090C12';
-    const craterMid =
-      biome === 'desert' || biome === 'highway'
-        ? '#523820'
-        : biome === 'forest'
-          ? '#3A2B1B'
-          : '#161C26';
-    const craterRim =
-      biome === 'desert' || biome === 'highway'
-        ? '#926B41'
-        : biome === 'forest'
-          ? '#57442E'
-          : '#334155';
-    for (const c of this.craters) {
-      const cx = Math.round(c.x);
-      const cy = Math.round(c.y);
-      const r = Math.round(c.r);
-      const ry = Math.round(r * 0.72);
-      // Soft outer soot halo
-      ctx.save();
-      ctx.globalAlpha = 0.35;
-      ctx.fillStyle = craterDark;
-      ctx.beginPath();
-      ctx.ellipse(cx, cy, r + 5, ry + 4, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-      // Raised jagged blast rim highlight
-      ctx.fillStyle = craterRim;
-      ctx.fillRect(cx - r - 2, cy - ry - 1, r * 2 + 4, ry * 2 + 2);
-      ctx.fillStyle = 'rgba(226, 232, 240, 0.22)';
-      ctx.fillRect(cx - r, cy - ry - 1, r * 2, 1);
-      // Outer scorched depression
-      ctx.fillStyle = craterMid;
-      ctx.fillRect(cx - r, cy - ry + 1, r * 2, ry * 2 - 2);
-      // Deep inner scorched cavity
-      ctx.fillStyle = craterDark;
-      ctx.fillRect(
-        cx - Math.round(r * 0.68),
-        cy - Math.round(r * 0.46),
-        Math.round(r * 1.36),
-        Math.round(r * 0.92)
-      );
-      // Asymmetric radial scorch streaks + blast pebbles
-      ctx.fillRect(cx - r - 5, cy - 1, 5, 2);
-      ctx.fillRect(cx + r, cy - 1, 5, 2);
-      ctx.fillRect(cx - 1, cy - ry - 4, 2, 4);
-      ctx.fillRect(cx - 1, cy + ry, 2, 4);
-      ctx.fillStyle = craterRim;
-      ctx.fillRect(cx - r + 2, cy + ry - 2, 2, 2);
-      ctx.fillRect(cx + r - 4, cy - ry + 1, 2, 2);
-      ctx.fillStyle = 'rgba(251, 146, 60, 0.28)';
-      ctx.fillRect(cx - 2, cy - 1, 4, 2);
-    }
-
-    // Permanent shattered masonry rubble from collapsed bunkers
+    // Permanent shattered masonry rubble & angular armor fragments from collapsed bunkers
     for (const rb of this.rubbleDecals) {
       const rx = Math.round(rb.x);
       const ry = Math.round(rb.y);
+      const s = rb.size;
+      const ang = rb.angle ?? ((rx * 0.37 + ry * 0.71) % (Math.PI * 2));
+      ctx.save();
+      ctx.translate(rx, ry);
+      ctx.rotate(ang);
       ctx.fillStyle = rb.shade;
-      ctx.fillRect(rx + 1, ry + 1, rb.size, rb.size);
+      ctx.beginPath();
+      ctx.moveTo(-s * 0.8 + 1, -s * 0.45 + 1);
+      ctx.lineTo(s * 0.55 + 1, -s * 0.6 + 1);
+      ctx.lineTo(s * 0.85 + 1, s * 0.25 + 1);
+      ctx.lineTo(-s * 0.25 + 1, s * 0.65 + 1);
+      ctx.closePath();
+      ctx.fill();
       ctx.fillStyle = rb.color;
-      ctx.fillRect(rx, ry, rb.size, rb.size);
-      ctx.fillStyle = 'rgba(226, 232, 240, 0.25)';
-      ctx.fillRect(rx, ry, Math.max(1, rb.size - 1), 1);
+      ctx.beginPath();
+      ctx.moveTo(-s * 0.8, -s * 0.45);
+      ctx.lineTo(s * 0.55, -s * 0.6);
+      ctx.lineTo(s * 0.85, s * 0.25);
+      ctx.lineTo(-s * 0.25, s * 0.65);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(226, 232, 240, 0.28)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(-s * 0.65, -s * 0.35);
+      ctx.lineTo(s * 0.4, -s * 0.45);
+      ctx.stroke();
+      ctx.restore();
     }
   }
 
@@ -2178,21 +2843,24 @@ export class WeatherAndParticleSystem {
       ctx.restore();
     }
 
-    // Legacy Fireballs (if any)
+    // Multi-lobed turbulent fireballs
     for (const f of this.fireballs) {
       const t = Math.max(0, f.life / f.maxLife);
       const fx = Math.round(f.x);
       const fy = Math.round(f.y - f.z * 0.78);
-      const r = Math.max(2, Math.round(f.r * (0.4 + t * 0.6)));
-      ctx.fillStyle = 'rgba(249, 115, 22, 0.25)';
-      ctx.fillRect(fx - r - 4, fy - r - 4, (r + 4) * 2, (r + 4) * 2);
-      ctx.fillStyle = '#1A0B0E';
-      ctx.fillRect(fx - r - 1, fy - r - 1, r * 2 + 2, r * 2 + 2);
-      ctx.fillStyle = '#EA580C';
-      ctx.fillRect(fx - r, fy - r, r * 2, r * 2);
-      const ir = Math.max(1, Math.round(r * 0.55));
-      ctx.fillStyle = '#FACC15';
-      ctx.fillRect(fx - ir, fy - ir, ir * 2, ir * 2);
+      const r = Math.max(3, f.r * (0.45 + t * 0.65));
+      ctx.save();
+      const grad = ctx.createRadialGradient(fx, fy, r * 0.1, fx, fy, r * 1.35);
+      grad.addColorStop(0, 'rgba(254, 249, 195, 0.96)');
+      grad.addColorStop(0.38, 'rgba(251, 146, 60, 0.85)');
+      grad.addColorStop(0.75, 'rgba(220, 38, 38, 0.48)');
+      grad.addColorStop(1, 'rgba(24, 10, 12, 0)');
+      ctx.globalAlpha = Math.min(1, t * 1.35);
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(fx, fy, r * 1.35, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
     }
 
     // Multi-frame 16-bit Pixel-Art Explosion Animations (Tank Destruction & Projectile Impacts)
@@ -2263,14 +2931,44 @@ export class WeatherAndParticleSystem {
       ctx.restore();
     }
 
-    // Shrapnel
+    // Tumbling sheared metal splinters & jagged shrapnel fragments
     for (const p of this.shrapnel) {
       const px = Math.round(p.x);
       const py = Math.round(p.y - p.z * 0.78);
+      const s = Math.max(2, p.size);
+      const ang = p.angle ?? Math.atan2(p.vy, p.vx);
+      const shape = p.shape ?? 0;
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(ang);
       ctx.fillStyle = '#090B10';
-      ctx.fillRect(px - 1, py - 1, p.size + 2, p.size + 2);
+      ctx.beginPath();
+      if (shape === 0) {
+        // Jagged sheared armor plate
+        ctx.moveTo(-s * 1.45, -s * 0.55);
+        ctx.lineTo(s * 0.9, -s * 0.75);
+        ctx.lineTo(s * 1.5, s * 0.35);
+        ctx.lineTo(-s * 0.6, s * 0.75);
+      } else if (shape === 1) {
+        // Long metal splinter
+        ctx.moveTo(-s * 1.75, -s * 0.4);
+        ctx.lineTo(s * 1.75, 0);
+        ctx.lineTo(-s * 1.15, s * 0.55);
+      } else {
+        // Chunky angled slab
+        ctx.moveTo(-s, -s * 0.9);
+        ctx.lineTo(s * 0.85, -s * 0.7);
+        ctx.lineTo(s * 1.1, s * 0.65);
+        ctx.lineTo(-s * 0.75, s * 0.9);
+      }
+      ctx.closePath();
+      ctx.fill();
       ctx.fillStyle = p.color;
-      ctx.fillRect(px, py, p.size, p.size);
+      ctx.scale(0.76, 0.76);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.38)';
+      ctx.fillRect(-s * 0.6, -s * 0.35, Math.max(1.5, s * 0.9), 1);
+      ctx.restore();
     }
 
     // Velocity-streaked 16-bit Pixel Sparks (Gunshot cones, impact sprays, explosion streaks, tracers)
@@ -2431,6 +3129,10 @@ export class WeatherAndParticleSystem {
 
     if (this.weather === 'sandstorm') {
       sctx.fillStyle = `rgba(92, 54, 18, ${effectiveAlpha})`;
+    } else if (this.weather === 'acid_rain') {
+      sctx.fillStyle = `rgba(26, 46, 5, ${effectiveAlpha})`;
+    } else if (this.weather === 'ash') {
+      sctx.fillStyle = `rgba(41, 27, 20, ${effectiveAlpha})`;
     } else if (this.weather === 'heavy_fog') {
       sctx.fillStyle = `rgba(24, 34, 48, ${effectiveAlpha})`;
     } else if (this.weather === 'fog') {
@@ -2474,12 +3176,15 @@ export class WeatherAndParticleSystem {
   public renderWeather(ctx: CanvasRenderingContext2D): void {
     if (this.weather === 'clear') return;
 
-    if (this.weather === 'rain') {
+    if (this.weather === 'rain' || this.weather === 'acid_rain') {
+      const isAcid = this.weather === 'acid_rain';
       if (this.lightningFlash > 0) {
-        ctx.fillStyle = `rgba(224, 242, 254, ${Math.min(0.2, this.lightningFlash * 0.9)})`;
+        ctx.fillStyle = isAcid
+          ? `rgba(190, 242, 100, ${Math.min(0.2, this.lightningFlash * 0.9)})`
+          : `rgba(224, 242, 254, ${Math.min(0.2, this.lightningFlash * 0.9)})`;
         ctx.fillRect(0, 0, this.width, this.height);
       }
-      ctx.fillStyle = 'rgba(186, 230, 253, 0.72)';
+      ctx.fillStyle = isAcid ? 'rgba(163, 230, 53, 0.8)' : 'rgba(186, 230, 253, 0.72)';
       for (const sp of this.rainSplashes) {
         const sx = Math.round(sp.x);
         const sy = Math.round(sp.y);
@@ -2487,7 +3192,7 @@ export class WeatherAndParticleSystem {
         ctx.fillRect(sx + 1, sy - 1, 2, 1);
       }
 
-      ctx.fillStyle = 'rgba(147, 197, 253, 0.58)';
+      ctx.fillStyle = isAcid ? 'rgba(132, 204, 22, 0.68)' : 'rgba(147, 197, 253, 0.58)';
       for (const d of this.rainDrops) {
         const x0 = Math.round(d.x);
         const y0 = Math.round(d.y);
@@ -2498,6 +3203,12 @@ export class WeatherAndParticleSystem {
     } else if (this.weather === 'snow') {
       ctx.fillStyle = 'rgba(241, 245, 249, 0.85)';
       for (const fl of this.snowFlakes) {
+        ctx.fillRect(Math.round(fl.x), Math.round(fl.y), fl.size, fl.size);
+      }
+    } else if (this.weather === 'ash') {
+      for (let i = 0; i < this.snowFlakes.length; i++) {
+        const fl = this.snowFlakes[i];
+        ctx.fillStyle = i % 4 === 0 ? 'rgba(251, 146, 60, 0.85)' : 'rgba(168, 162, 158, 0.78)';
         ctx.fillRect(Math.round(fl.x), Math.round(fl.y), fl.size, fl.size);
       }
     } else if (this.weather === 'fog' || this.weather === 'heavy_fog') {

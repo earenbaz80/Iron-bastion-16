@@ -41,8 +41,8 @@ interface LegacyHapticActuator {
   pulse?: (value: number, duration: number) => Promise<boolean>;
 }
 
-interface ExtendedGamepad extends Gamepad {
-  hapticActuators?: LegacyHapticActuator[];
+interface ExtendedGamepad extends Omit<Gamepad, 'hapticActuators'> {
+  hapticActuators?: readonly LegacyHapticActuator[];
 }
 
 class HapticsEngine {

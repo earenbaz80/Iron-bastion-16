@@ -133,7 +133,19 @@ export interface SpriteTintPalette {
   highlight: string;
   accent: string;
   trim: string;
-  pattern: 'solid' | 'camo' | 'stripes' | 'stealth' | 'grid' | 'royal';
+  pattern:
+    | 'solid'
+    | 'camo'
+    | 'stripes'
+    | 'stealth'
+    | 'grid'
+    | 'royal'
+    | 'urban_splinter'
+    | 'urban_digital'
+    | 'desert_dune'
+    | 'desert_digital'
+    | 'forest_tiger'
+    | 'forest_m81';
   flashHit?: boolean;
 }
 
@@ -247,8 +259,15 @@ export function getTintedTankSprite(
       const shadeT = Math.max(0, Math.min(1, (lum - 0.24) / 0.62));
       let [nr, ng, nb] = sampleFourStopRamp(ramp, shadeT);
 
-      // Apply subtle tactical skin patterns strictly on armor surfaces
-      if (isHull && armorWeight > 0.55) {
+      // Apply tactical skin & real camo patterns strictly on armor surfaces
+      const isCamoPattern =
+        pal.pattern === 'urban_splinter' ||
+        pal.pattern === 'urban_digital' ||
+        pal.pattern === 'desert_dune' ||
+        pal.pattern === 'desert_digital' ||
+        pal.pattern === 'forest_tiger' ||
+        pal.pattern === 'forest_m81';
+      if ((isHull || isCamoPattern) && armorWeight > 0.55) {
         const nx = x / w;
         const ny = y / h;
         if (pal.pattern === 'camo') {
@@ -261,6 +280,69 @@ export function getTintedTankSprite(
             nr = lerp(nr, deepRgb[0], 0.6);
             ng = lerp(ng, deepRgb[1], 0.6);
             nb = lerp(nb, deepRgb[2], 0.6);
+          }
+        } else if (pal.pattern === 'urban_splinter') {
+          const shardA = (nx * 4.2 + ny * 2.1) % 1;
+          const shardB = (nx * 1.9 - ny * 4.7 + 10) % 1;
+          if (shardA + shardB < 0.72) {
+            nr = lerp(nr, deepRgb[0], 0.78);
+            ng = lerp(ng, deepRgb[1], 0.78);
+            nb = lerp(nb, deepRgb[2], 0.78);
+          } else if (shardA > 0.68 && shardB > 0.42) {
+            nr = lerp(nr, hiRgb[0], 0.72);
+            ng = lerp(ng, hiRgb[1], 0.72);
+            nb = lerp(nb, hiRgb[2], 0.72);
+          }
+        } else if (pal.pattern === 'urban_digital' || pal.pattern === 'desert_digital') {
+          const cellX = Math.floor(x / 5);
+          const cellY = Math.floor(y / 5);
+          const hash = Math.abs(Math.sin(cellX * 12.9898 + cellY * 78.233) * 43758.5453) % 1;
+          if (hash < 0.28) {
+            nr = lerp(nr, deepRgb[0], 0.78);
+            ng = lerp(ng, deepRgb[1], 0.78);
+            nb = lerp(nb, deepRgb[2], 0.78);
+          } else if (hash > 0.72) {
+            nr = lerp(nr, hiRgb[0], 0.72);
+            ng = lerp(ng, hiRgb[1], 0.72);
+            nb = lerp(nb, hiRgb[2], 0.72);
+          }
+        } else if (pal.pattern === 'desert_dune') {
+          const ridge = Math.sin(ny * 20 + Math.sin(nx * 10) * 1.4);
+          if (ridge > 0.42) {
+            nr = lerp(nr, hiRgb[0], 0.68);
+            ng = lerp(ng, hiRgb[1], 0.68);
+            nb = lerp(nb, hiRgb[2], 0.68);
+          } else if (ridge < -0.42) {
+            nr = lerp(nr, secRgb[0], 0.72);
+            ng = lerp(ng, secRgb[1], 0.72);
+            nb = lerp(nb, secRgb[2], 0.72);
+          }
+        } else if (pal.pattern === 'forest_tiger') {
+          const stripe = Math.sin((ny * 24 + nx * 10) + Math.sin(nx * 16) * 1.15);
+          if (stripe > 0.55) {
+            nr = lerp(nr, deepRgb[0], 0.85);
+            ng = lerp(ng, deepRgb[1], 0.85);
+            nb = lerp(nb, deepRgb[2], 0.85);
+          } else if (stripe < -0.62) {
+            nr = lerp(nr, hiRgb[0], 0.55);
+            ng = lerp(ng, hiRgb[1], 0.55);
+            nb = lerp(nb, hiRgb[2], 0.55);
+          }
+        } else if (pal.pattern === 'forest_m81') {
+          const b1 = Math.sin(nx * 13 + ny * 7) + Math.cos(nx * 6 - ny * 11);
+          const b2 = Math.cos(nx * 9 + ny * 14);
+          if (b1 > 0.72) {
+            nr = lerp(nr, deepRgb[0], 0.82);
+            ng = lerp(ng, deepRgb[1], 0.82);
+            nb = lerp(nb, deepRgb[2], 0.82);
+          } else if (b2 > 0.58) {
+            nr = lerp(nr, hiRgb[0], 0.62);
+            ng = lerp(ng, hiRgb[1], 0.62);
+            nb = lerp(nb, hiRgb[2], 0.62);
+          } else if (b1 < -0.78) {
+            nr = lerp(nr, secRgb[0], 0.75);
+            ng = lerp(ng, secRgb[1], 0.75);
+            nb = lerp(nb, secRgb[2], 0.75);
           }
         } else if (pal.pattern === 'stripes') {
           // Twin racing stripes along sides

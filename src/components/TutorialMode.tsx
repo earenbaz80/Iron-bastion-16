@@ -75,8 +75,8 @@ const STEPS: TutorialStepSpec[] = [
     id: 3,
     shortTitle: '04. Flanqueo y [E]',
     title: 'Armamento Secundario y Críticos',
-    objective: 'Dispara tu arma secundaria [E] o acierta un impacto de flanco contra una diana.',
-    tip: 'Atacar por flanco/retaguardia multiplica el daño; la tecla [E] lanza tu misil o pulso PEM.',
+    objective: 'Dispara tu arma secundaria (clic derecho o [E]) o acierta un impacto de flanco contra una diana.',
+    tip: 'Atacar por flanco/retaguardia multiplica el daño; clic derecho o [E] lanza tu arma secundaria.',
   },
   {
     id: 4,
@@ -357,16 +357,17 @@ export function TutorialMode({
   const zBarPct = Math.min(100, Math.round((liveZ / 45) * 100));
 
   return (
-    <div className="fixed inset-0 h-dvh w-screen overflow-hidden bg-[#070A0F] text-slate-100 flex flex-col items-center justify-between select-none p-1 sm:p-1.5 gap-1.5">
+    <div className="fixed inset-0 h-dvh w-screen overflow-hidden bg-black text-cyan-50 flex flex-col items-center justify-between select-none p-0 gap-0">
       {/* Compact Guided Instruction Header (never obscures canvas) */}
-      <header className="w-full max-w-[1600px] shrink-0 bevel-panel px-3 py-2 sm:px-4 sm:py-2 flex flex-col gap-1.5">
+      <header className="w-full shrink-0 border-b border-cyan-400/30 bg-[#041b24]/95 px-2.5 py-1.5 sm:px-3 sm:py-1.5 flex flex-col gap-1">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
+            <span className="h-3.5 w-1 bg-orange-400 shrink-0" />
             <ShieldCheck className="h-4 w-4 text-emerald-400 shrink-0" />
-            <span className="font-pixel text-[11px] sm:text-xs text-amber-400 whitespace-nowrap">
+            <span className="font-tactical font-bold uppercase tracking-[0.16em] text-xs sm:text-sm text-cyan-100 whitespace-nowrap">
               ENTRENAMIENTO TÁCTICO
             </span>
-            <span className="hidden sm:inline text-slate-600" aria-hidden="true">
+            <span className="hidden sm:inline text-cyan-200/35" aria-hidden="true">
               ·
             </span>
             <span className="hidden sm:inline text-xs text-emerald-300 font-medium whitespace-nowrap">
@@ -385,13 +386,13 @@ export function TutorialMode({
                   return { ...p, musicEnabled: next, sfxEnabled: next };
                 });
               }}
-              className="bevel-btn bg-slate-900 hover:bg-slate-800 px-2.5 py-1 text-xs text-slate-300 flex items-center gap-1 whitespace-nowrap"
+              className="bevel-btn bg-[#05232e] hover:bg-[#093645] px-2.5 py-1 text-xs text-cyan-100/85 flex items-center gap-1 whitespace-nowrap"
               title="Alternar música y audio"
             >
               {profile.musicEnabled ? (
                 <Volume2 className="h-3.5 w-3.5 text-amber-400" />
               ) : (
-                <VolumeX className="h-3.5 w-3.5 text-slate-500" />
+                <VolumeX className="h-3.5 w-3.5 text-cyan-200/50" />
               )}
               <span className="hidden sm:inline">Audio</span>
             </button>
@@ -402,7 +403,7 @@ export function TutorialMode({
                 hapticsEngine.uiTap();
                 onCompleteToCampaign();
               }}
-              className="bevel-btn bg-amber-500 hover:bg-amber-400 text-slate-950 border-amber-300 px-3 py-1 text-xs font-bold flex items-center gap-1.5 whitespace-nowrap"
+              className="bevel-btn bg-gradient-to-b from-emerald-400 to-emerald-600 hover:brightness-110 text-slate-950 border-emerald-200 shadow-[0_0_16px_rgba(16,185,129,0.32)] px-3 py-1 text-xs font-bold flex items-center gap-1.5 whitespace-nowrap"
             >
               <span>{pendingCampaignLaunch ? 'Saltar e ir a Campaña' : 'Ir a Campaña'}</span>
               <ArrowRight className="h-3.5 w-3.5" />
@@ -414,7 +415,7 @@ export function TutorialMode({
                 e.currentTarget.blur();
                 togglePause();
               }}
-              className="bevel-btn bg-slate-800 hover:bg-slate-700 px-2.5 py-1 text-xs font-semibold text-white flex items-center gap-1 whitespace-nowrap"
+              className="bevel-btn bg-[#072e3b] hover:bg-[#0b4355] px-2.5 py-1 text-xs font-semibold text-white flex items-center gap-1 whitespace-nowrap"
             >
               {paused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
               <span className="hidden sm:inline">{paused ? 'Reanudar' : 'Pausa'}</span>
@@ -426,7 +427,7 @@ export function TutorialMode({
                 hapticsEngine.uiTap();
                 onExitToMenu();
               }}
-              className="bevel-btn bg-slate-800 hover:bg-slate-700 px-2.5 py-1 text-xs text-slate-200 whitespace-nowrap"
+              className="bevel-btn bg-[#072e3b] hover:bg-[#0b4355] px-2.5 py-1 text-xs text-cyan-100 whitespace-nowrap"
             >
               Menú
             </button>
@@ -434,7 +435,7 @@ export function TutorialMode({
         </div>
 
         {/* 5-Step Progress + Active Objective */}
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-center border-t border-slate-800 pt-2">
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-center border-t border-cyan-400/30 pt-2">
           <div className="md:col-span-6 grid grid-cols-2 sm:grid-cols-5 gap-1.5">
             {STEPS.map((step, idx) => {
               const completed = idx < unlockedSteps;
@@ -447,7 +448,7 @@ export function TutorialMode({
                       ? 'border-emerald-500/70 bg-emerald-950/35 text-emerald-300'
                       : current
                         ? 'border-amber-400 bg-amber-950/30 text-amber-200 font-bold'
-                        : 'border-slate-800 bg-slate-950/60 text-slate-500'
+                        : 'border-cyan-400/30 bg-[#041d26]/75 text-cyan-200/50'
                   }`}
                 >
                   {completed && <CheckCircle2 className="h-3 w-3 shrink-0 text-emerald-400" />}
@@ -470,7 +471,7 @@ export function TutorialMode({
                   {tutorialDone ? 'Entrenamiento completado' : currentStep.objective}
                 </span>
               </div>
-              <div className="text-[11px] text-slate-400 truncate hidden sm:block">
+              <div className="text-[11px] text-cyan-200/70 truncate hidden sm:block">
                 {currentStep.tip}
               </div>
             </div>
@@ -484,23 +485,23 @@ export function TutorialMode({
                 handleSecondary();
               }}
               className="bevel-btn bg-rose-500/20 hover:bg-rose-500/35 border-rose-400 px-2.5 py-1 text-[10px] font-bold text-rose-200 flex items-center gap-1 shrink-0"
-              title="Probar Arma Secundaria [E]"
+              title="Probar Arma Secundaria (Clic der. o [E])"
             >
               <Rocket className="h-3 w-3" />
               <span>Sec. [E] ({hud?.secondaryAmmo ?? 3})</span>
             </button>
 
             {/* Real-time Z-Axis Telemetry Gauge */}
-            <div className="border border-slate-800 bg-[#0B0F17] px-2.5 py-1 shrink-0 flex items-center gap-2">
+            <div className="border border-cyan-400/30 bg-[#0B0F17] px-2.5 py-1 shrink-0 flex items-center gap-2">
               <Compass className="h-3.5 w-3.5 text-sky-400 shrink-0" />
               <div className="w-20">
                 <div className="flex justify-between text-[10px] font-tabular leading-none mb-1">
-                  <span className="text-slate-400">Eje Z</span>
-                  <span className={liveZ > 2 ? 'text-emerald-300 font-bold' : 'text-slate-300'}>
+                  <span className="text-cyan-200/70">Eje Z</span>
+                  <span className={liveZ > 2 ? 'text-emerald-300 font-bold' : 'text-cyan-100/85'}>
                     {liveZ} px
                   </span>
                 </div>
-                <div className="h-1.5 w-full bg-slate-900 border border-slate-800">
+                <div className="h-1.5 w-full bg-[#05232e] border border-cyan-400/30">
                   <div
                     className={`h-full transition-all duration-75 ${
                       liveZ >= 18 ? 'bg-emerald-400' : 'bg-sky-400'
@@ -530,7 +531,7 @@ export function TutorialMode({
               ? { width: `${fittedSize.width}px`, height: `${fittedSize.height}px` }
               : undefined
           }
-          className="relative bg-black overflow-hidden border-2 border-slate-800 shadow-2xl flex items-center justify-center"
+          className="relative bg-black overflow-hidden flex items-center justify-center"
         >
           <canvas
             ref={canvasRef}
@@ -544,8 +545,8 @@ export function TutorialMode({
 
           {/* Completion Overlay */}
           {tutorialDone && (
-            <div className="absolute inset-0 z-40 flex items-center justify-center bg-black/80 p-4">
-              <div className="bevel-panel p-6 w-full max-w-lg text-center space-y-4">
+            <div className="absolute inset-0 z-40 flex items-center justify-center bg-[#021218]/86 p-2 sm:p-4 overflow-hidden">
+              <div className="bevel-panel p-5 sm:p-6 w-full max-w-lg max-h-[92dvh] overflow-y-auto overscroll-contain text-center space-y-4">
                 <div className="mx-auto flex h-12 w-12 items-center justify-center bg-emerald-500/20 border border-emerald-400 text-emerald-300">
                   <CheckCircle2 className="h-6 w-6" />
                 </div>
@@ -553,7 +554,7 @@ export function TutorialMode({
                   <h2 className="font-pixel text-sm sm:text-base text-emerald-400">
                     INSTRUCCIÓN SUPERADA
                   </h2>
-                  <p className="text-xs sm:text-sm text-slate-300">
+                  <p className="text-xs sm:text-sm text-cyan-100/85">
                     Has dominado la movilidad del tanque, la física de salto en el eje Z, el acceso a
                     terrenos elevados y la activación del portal de extracción.
                   </p>
@@ -566,7 +567,7 @@ export function TutorialMode({
                       hapticsEngine.uiTap();
                       onCompleteToCampaign();
                     }}
-                    className="bevel-btn flex-1 bg-amber-500 hover:bg-amber-400 text-slate-950 border-amber-300 py-2.5 px-4 text-xs font-bold flex items-center justify-center gap-2"
+                    className="bevel-btn flex-1 bg-gradient-to-b from-emerald-400 to-emerald-600 hover:brightness-110 text-slate-950 border-emerald-200 shadow-[0_0_16px_rgba(16,185,129,0.32)] py-2.5 px-4 text-xs font-bold flex items-center justify-center gap-2"
                   >
                     <Play className="h-4 w-4 fill-current" />
                     <span>Desplegar en Campaña</span>
@@ -578,7 +579,7 @@ export function TutorialMode({
                       hapticsEngine.uiTap();
                       setRunId((id) => id + 1);
                     }}
-                    className="bevel-btn bg-slate-800 hover:bg-slate-700 text-slate-200 py-2.5 px-3 text-xs font-semibold flex items-center justify-center gap-1.5"
+                    className="bevel-btn bg-[#072e3b] hover:bg-[#0b4355] text-cyan-100 py-2.5 px-3 text-xs font-semibold flex items-center justify-center gap-1.5"
                   >
                     <RotateCcw className="h-3.5 w-3.5" />
                     <span>Repetir</span>
@@ -630,10 +631,10 @@ export function TutorialMode({
 
       {/* Compact Controls Reference Strip */}
       {!viewport.isPhone && (
-        <footer className="w-full max-w-[1600px] shrink-0 border border-slate-800 bg-[#0D121A] px-4 py-1.5 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-400">
+        <footer className="w-full shrink-0 border-t border-cyan-400/25 bg-[#041b24]/95 px-3 py-1 flex flex-wrap items-center justify-between gap-2 text-[11px] text-cyan-200/75">
           <div className="flex flex-wrap items-center gap-3">
             <span>
-              Mover: <strong className="text-slate-100 font-tabular">{moveKeysLabel}</strong>
+              Mover: <strong className="text-cyan-50 font-tabular">{moveKeysLabel}</strong>
             </span>
             <span aria-hidden="true">·</span>
             <span>
@@ -645,11 +646,11 @@ export function TutorialMode({
             </span>
             <span aria-hidden="true">·</span>
             <span>
-              Secundaria: <strong className="text-rose-300 font-tabular">E</strong>
+              Secundaria: <strong className="text-rose-300 font-tabular">Clic der. / E</strong>
             </span>
           </div>
-          <div className="text-[11px] text-slate-400">
-            Consejo: Usa el salto Z para cruzar brechas, [E] para armamento secundario y flanquea para daño crítico.
+          <div className="text-[11px] text-cyan-200/70">
+            Consejo: Usa el salto Z para cruzar brechas, clic derecho o [E] para armamento secundario y flanquea para daño crítico.
           </div>
         </footer>
       )}

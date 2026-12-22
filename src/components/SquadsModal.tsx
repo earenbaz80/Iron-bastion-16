@@ -294,18 +294,18 @@ export function SquadsModal({ profile, onUpdateProfile, onClose }: SquadsModalPr
   };
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/80 p-4 overflow-y-auto">
-      <div className="bevel-panel w-full max-w-6xl p-5 sm:p-6 text-slate-100 my-auto">
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-4">
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#021218]/86 p-2 sm:p-4 overflow-hidden">
+      <div className="bastion-panel w-full max-w-6xl max-h-[92dvh] flex flex-col overflow-hidden text-cyan-50">
+        <div className="bastion-nameplate shrink-0 px-5 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <Users className="h-5 w-5 text-amber-400 shrink-0" />
-            <h2 className="font-pixel text-sm sm:text-base text-white">Escuadrones y Clanes</h2>
+            <Users className="h-5 w-5 text-cyan-300 shrink-0" />
+            <h2 className="font-tactical font-bold uppercase tracking-[0.16em] text-base sm:text-lg text-white">Escuadrones y Clanes</h2>
           </div>
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={refreshData}
-              className="bevel-btn bg-slate-900 hover:bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-300 flex items-center gap-1.5 whitespace-nowrap shrink-0"
+              className="bevel-btn bg-[#05232e] hover:bg-[#093645] px-3 py-1.5 text-xs font-semibold text-cyan-100/85 flex items-center gap-1.5 whitespace-nowrap shrink-0"
             >
               <RefreshCw className="h-3.5 w-3.5" />
               Actualizar
@@ -313,7 +313,7 @@ export function SquadsModal({ profile, onUpdateProfile, onClose }: SquadsModalPr
             <button
               type="button"
               onClick={onClose}
-              className="bevel-btn bg-slate-800 hover:bg-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-200 flex items-center gap-1.5 whitespace-nowrap shrink-0"
+              className="bevel-btn bg-[#072e3b] hover:bg-[#0b4355] px-3 py-1.5 text-xs font-semibold text-cyan-100 flex items-center gap-1.5 whitespace-nowrap shrink-0"
             >
               <X className="h-4 w-4" />
               Cerrar
@@ -321,11 +321,12 @@ export function SquadsModal({ profile, onUpdateProfile, onClose }: SquadsModalPr
           </div>
         </div>
 
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-6">
         {/* Section Tabs */}
         <div
           role="tablist"
           aria-label="Secciones de escuadrones"
-          className="mt-4 flex flex-wrap items-center gap-1.5 bg-[#0A0E15] border border-slate-800 p-1"
+          className="flex flex-wrap items-center gap-1.5 bg-[#0A0E15] border border-cyan-400/30 p-1"
         >
           <button
             type="button"
@@ -335,7 +336,7 @@ export function SquadsModal({ profile, onUpdateProfile, onClose }: SquadsModalPr
             className={`px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 flex items-center gap-2 ${
               activeTab === 'my_squad'
                 ? 'bg-amber-500 text-slate-950'
-                : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
+                : 'text-cyan-100/85 hover:bg-[#093645]/80 hover:text-white'
             }`}
           >
             <Shield className="h-3.5 w-3.5" />
@@ -350,7 +351,7 @@ export function SquadsModal({ profile, onUpdateProfile, onClose }: SquadsModalPr
             className={`px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 flex items-center gap-2 ${
               activeTab === 'ranking'
                 ? 'bg-amber-500 text-slate-950'
-                : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
+                : 'text-cyan-100/85 hover:bg-[#093645]/80 hover:text-white'
             }`}
           >
             <Trophy className="h-3.5 w-3.5" />
@@ -372,18 +373,18 @@ export function SquadsModal({ profile, onUpdateProfile, onClose }: SquadsModalPr
         )}
 
         {loading ? (
-          <div className="py-12 text-center text-sm text-slate-400">
+          <div className="py-12 text-center text-sm text-cyan-200/70">
             Sincronizando red de escuadrones...
           </div>
         ) : activeTab === 'my_squad' ? (
           mySquad ? (
             <div className="mt-5 space-y-5">
               {/* Squad Identity & Accumulated Stats */}
-              <div className="border border-slate-800 bg-[#0D121A] p-4 space-y-4">
+              <div className="border border-cyan-400/30 bg-[#05212b]/90 p-4 space-y-4">
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                   <div className="flex items-start gap-3.5">
                     <div
-                      className="h-12 w-12 shrink-0 border-2 flex items-center justify-center font-pixel text-[10px] text-slate-950 font-bold shadow-[0_2px_0_#05070A]"
+                      className="h-12 w-12 shrink-0 border-2 flex items-center justify-center font-pixel text-[10px] text-slate-950 font-bold shadow-[0_2px_12px_rgba(0,0,0,0.45)]"
                       style={{
                         backgroundColor: mySquad.emblemColor,
                         borderColor: '#E2E8F0',
@@ -401,41 +402,41 @@ export function SquadsModal({ profile, onUpdateProfile, onClose }: SquadsModalPr
                           <button
                             type="button"
                             onClick={() => (editingSquad ? setEditingSquad(false) : openSquadEditor())}
-                            className="border border-slate-700 bg-slate-900 hover:bg-slate-800 px-2 py-0.5 text-[11px] text-slate-200 flex items-center gap-1"
+                            className="border border-cyan-400/40 bg-[#05232e] hover:bg-[#093645] px-2 py-0.5 text-[11px] text-cyan-100 flex items-center gap-1"
                           >
                             <Pencil className="h-3 w-3 text-amber-400" />
                             {editingSquad ? 'Cancelar edición' : 'Editar lema/color'}
                           </button>
                         )}
                       </div>
-                      <p className="text-xs text-slate-300 mt-0.5">{mySquad.motto}</p>
-                      <div className="text-[11px] text-slate-400 mt-1 font-tabular flex flex-wrap items-center gap-x-2">
+                      <p className="text-xs text-cyan-100/85 mt-0.5">{mySquad.motto}</p>
+                      <div className="text-[11px] text-cyan-200/70 mt-1 font-tabular flex flex-wrap items-center gap-x-2">
                         <span>
                           Líder: <span className="text-amber-300 font-semibold">{mySquad.leaderCallsign}</span>
                         </span>
                         <span>·</span>
                         <span>
-                          Miembros: <span className="text-slate-200">{mySquad.memberCount}/20</span>
+                          Miembros: <span className="text-cyan-100">{mySquad.memberCount}/20</span>
                         </span>
                       </div>
                     </div>
                   </div>
 
                   <div className="grid grid-cols-3 gap-2.5 shrink-0">
-                    <div className="border border-slate-800 bg-slate-950 px-3 py-2 text-right">
-                      <div className="text-[11px] text-slate-400">Puntos totales</div>
+                    <div className="border border-cyan-400/30 bg-[#041d26] px-3 py-2 text-right">
+                      <div className="text-[11px] text-cyan-200/70">Puntos totales</div>
                       <div className="font-tabular text-sm font-bold text-amber-400">
                         {mySquad.totalScore.toLocaleString('es-ES')}
                       </div>
                     </div>
-                    <div className="border border-slate-800 bg-slate-950 px-3 py-2 text-right">
-                      <div className="text-[11px] text-slate-400">Bajas</div>
+                    <div className="border border-cyan-400/30 bg-[#041d26] px-3 py-2 text-right">
+                      <div className="text-[11px] text-cyan-200/70">Bajas</div>
                       <div className="font-tabular text-sm font-bold text-white">
                         {mySquad.totalKills.toLocaleString('es-ES')}
                       </div>
                     </div>
-                    <div className="border border-slate-800 bg-slate-950 px-3 py-2 text-right">
-                      <div className="text-[11px] text-slate-400">Partidas</div>
+                    <div className="border border-cyan-400/30 bg-[#041d26] px-3 py-2 text-right">
+                      <div className="text-[11px] text-cyan-200/70">Partidas</div>
                       <div className="font-tabular text-sm font-bold text-sky-300">
                         {mySquad.totalRuns.toLocaleString('es-ES')}
                       </div>
@@ -446,10 +447,10 @@ export function SquadsModal({ profile, onUpdateProfile, onClose }: SquadsModalPr
                 {isLeader && editingSquad && (
                   <form
                     onSubmit={handleSaveEdit}
-                    className="border-t border-slate-800 pt-3 flex flex-col sm:flex-row sm:items-end gap-3"
+                    className="border-t border-cyan-400/30 pt-3 flex flex-col sm:flex-row sm:items-end gap-3"
                   >
                     <div className="flex-1">
-                      <label className="block text-[11px] text-slate-300 mb-1">
+                      <label className="block text-[11px] text-cyan-100/85 mb-1">
                         Nuevo lema del escuadrón
                       </label>
                       <input
@@ -457,11 +458,11 @@ export function SquadsModal({ profile, onUpdateProfile, onClose }: SquadsModalPr
                         maxLength={60}
                         value={editMotto}
                         onChange={(e) => setEditMotto(e.target.value)}
-                        className="w-full border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-white focus:border-amber-400 focus:outline-none"
+                        className="w-full border border-cyan-400/40 bg-[#041d26] px-3 py-1.5 text-xs text-white focus:border-cyan-300 focus:outline-none"
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] text-slate-300 mb-1">Color</label>
+                      <label className="block text-[11px] text-cyan-100/85 mb-1">Color</label>
                       <div className="flex items-center gap-1.5">
                         {EMBLEM_COLORS.map((c) => (
                           <button
@@ -473,7 +474,7 @@ export function SquadsModal({ profile, onUpdateProfile, onClose }: SquadsModalPr
                             className={`h-7 w-7 border-2 transition-transform ${
                               editColor === c.hex
                                 ? 'border-white scale-110'
-                                : 'border-slate-700 opacity-75 hover:opacity-100'
+                                : 'border-cyan-400/40 opacity-75 hover:opacity-100'
                             }`}
                             style={{ backgroundColor: c.hex }}
                           />
@@ -483,7 +484,7 @@ export function SquadsModal({ profile, onUpdateProfile, onClose }: SquadsModalPr
                     <button
                       type="submit"
                       disabled={busy}
-                      className="bevel-btn bg-amber-500 hover:bg-amber-400 text-slate-950 border-amber-300 px-3.5 py-1.5 text-xs font-bold whitespace-nowrap shrink-0 disabled:opacity-50"
+                      className="bevel-btn bg-gradient-to-b from-emerald-400 to-emerald-600 hover:brightness-110 text-slate-950 border-emerald-200 shadow-[0_0_16px_rgba(16,185,129,0.32)] px-3.5 py-1.5 text-xs font-bold whitespace-nowrap shrink-0 disabled:opacity-50"
                     >
                       Guardar cambios
                     </button>
@@ -498,32 +499,32 @@ export function SquadsModal({ profile, onUpdateProfile, onClose }: SquadsModalPr
                     <Share2 className="h-3.5 w-3.5" />
                     Invitar amigos mediante código único
                   </div>
-                  <p className="text-xs text-slate-400 mt-0.5">
+                  <p className="text-xs text-cyan-200/70 mt-0.5">
                     Todas las partidas completadas por los miembros suman automáticamente a la
                     clasificación acumulada del escuadrón.
                   </p>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="border border-slate-700 bg-slate-950 px-3 py-2 font-pixel text-xs text-sky-300 tracking-wider select-all">
+                  <span className="border border-cyan-400/40 bg-[#041d26] px-3 py-2 font-pixel text-xs text-sky-300 tracking-wider select-all">
                     {mySquad.inviteCode}
                   </span>
                   <button
                     type="button"
                     onClick={() => handleCopy('code')}
-                    className="bevel-btn bg-slate-800 hover:bg-slate-700 px-3 py-2 text-xs font-semibold text-white flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                    className="bevel-btn bg-[#072e3b] hover:bg-[#0b4355] px-3 py-2 text-xs font-semibold text-white flex items-center gap-1.5 whitespace-nowrap shrink-0"
                   >
                     {copiedType === 'code' ? (
                       <Check className="h-3.5 w-3.5 text-emerald-400" />
                     ) : (
-                      <Copy className="h-3.5 w-3.5 text-slate-300" />
+                      <Copy className="h-3.5 w-3.5 text-cyan-100/85" />
                     )}
                     {copiedType === 'code' ? 'Copiado' : 'Copiar código'}
                   </button>
                   <button
                     type="button"
                     onClick={() => handleCopy('invite')}
-                    className="bevel-btn bg-amber-500 hover:bg-amber-400 text-slate-950 border-amber-300 px-3 py-2 text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                    className="bevel-btn bg-gradient-to-b from-emerald-400 to-emerald-600 hover:brightness-110 text-slate-950 border-emerald-200 shadow-[0_0_16px_rgba(16,185,129,0.32)] px-3 py-2 text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0"
                   >
                     {copiedType === 'invite' ? (
                       <Check className="h-3.5 w-3.5" />
@@ -536,12 +537,12 @@ export function SquadsModal({ profile, onUpdateProfile, onClose }: SquadsModalPr
               </div>
 
               {/* Members Contribution Roster */}
-              <div className="border border-slate-800 bg-[#0D121A] overflow-x-auto">
-                <div className="px-4 py-2.5 border-b border-slate-800 bg-slate-950 flex flex-wrap items-center justify-between gap-2">
+              <div className="border border-cyan-400/30 bg-[#05212b]/90 overflow-x-auto">
+                <div className="px-4 py-2.5 border-b border-cyan-400/30 bg-[#041d26] flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-bold text-white">
                     Miembros del escuadrón ({mySquad.members?.length ?? mySquad.memberCount})
                   </span>
-                  <span className="text-[11px] text-slate-400">
+                  <span className="text-[11px] text-cyan-200/70">
                     {isLeader
                       ? 'Gestión de liderazgo activa: puedes ascender o expulsar miembros'
                       : 'Aportación acumulada por piloto'}
@@ -560,7 +561,7 @@ export function SquadsModal({ profile, onUpdateProfile, onClose }: SquadsModalPr
                         type="button"
                         disabled={busy}
                         onClick={() => setPendingAction(null)}
-                        className="bevel-btn bg-slate-800 hover:bg-slate-700 px-2.5 py-1 text-xs text-slate-200"
+                        className="bevel-btn bg-[#072e3b] hover:bg-[#0b4355] px-2.5 py-1 text-xs text-cyan-100"
                       >
                         Cancelar
                       </button>
@@ -581,7 +582,7 @@ export function SquadsModal({ profile, onUpdateProfile, onClose }: SquadsModalPr
                 )}
 
                 <table className="w-full text-left text-xs">
-                  <thead className="border-b border-slate-800 text-slate-400 bg-slate-950/60">
+                  <thead className="border-b border-cyan-400/30 text-cyan-200/70 bg-[#041d26]/75">
                     <tr>
                       <th className="py-2 px-3 font-semibold">#</th>
                       <th className="py-2 px-3 font-semibold">Piloto</th>
@@ -605,9 +606,9 @@ export function SquadsModal({ profile, onUpdateProfile, onClose }: SquadsModalPr
                       return (
                         <tr
                           key={m.memberId}
-                          className={isMe ? 'bg-amber-500/10' : 'hover:bg-slate-800/35'}
+                          className={isMe ? 'bg-amber-500/10' : 'hover:bg-[#093645]/35'}
                         >
-                          <td className="py-2 px-3 font-tabular text-slate-400">{idx + 1}</td>
+                          <td className="py-2 px-3 font-tabular text-cyan-200/70">{idx + 1}</td>
                           <td className="py-2 px-3 font-bold text-white">
                             {m.callsign}
                             {isMe && (
@@ -623,13 +624,13 @@ export function SquadsModal({ profile, onUpdateProfile, onClose }: SquadsModalPr
                                 Líder
                               </span>
                             ) : (
-                              <span className="text-[11px] text-slate-400">Miembro</span>
+                              <span className="text-[11px] text-cyan-200/70">Miembro</span>
                             )}
                           </td>
-                          <td className="py-2 px-3 text-right font-tabular text-slate-300">
+                          <td className="py-2 px-3 text-right font-tabular text-cyan-100/85">
                             {m.runsCount}
                           </td>
-                          <td className="py-2 px-3 text-right font-tabular text-slate-200">
+                          <td className="py-2 px-3 text-right font-tabular text-cyan-100">
                             {m.contributedKills.toLocaleString('es-ES')}
                           </td>
                           <td className="py-2 px-3 text-right font-tabular font-bold text-amber-400">
@@ -650,7 +651,7 @@ export function SquadsModal({ profile, onUpdateProfile, onClose }: SquadsModalPr
                                       })
                                     }
                                     title="Transferir liderazgo"
-                                    className="border border-amber-500/40 bg-slate-900 hover:bg-amber-500/20 px-2 py-1 text-[11px] text-amber-300 inline-flex items-center gap-1"
+                                    className="border border-amber-500/40 bg-[#05232e] hover:bg-amber-500/20 px-2 py-1 text-[11px] text-amber-300 inline-flex items-center gap-1"
                                   >
                                     <Crown className="h-3 w-3" />
                                     Líder
@@ -666,14 +667,14 @@ export function SquadsModal({ profile, onUpdateProfile, onClose }: SquadsModalPr
                                       })
                                     }
                                     title="Expulsar miembro"
-                                    className="border border-red-500/40 bg-slate-900 hover:bg-red-950/60 px-2 py-1 text-[11px] text-red-300 inline-flex items-center gap-1"
+                                    className="border border-red-500/40 bg-[#05232e] hover:bg-red-950/60 px-2 py-1 text-[11px] text-red-300 inline-flex items-center gap-1"
                                   >
                                     <UserX className="h-3 w-3" />
                                     Expulsar
                                   </button>
                                 </div>
                               ) : (
-                                <span className="text-[11px] text-slate-600">—</span>
+                                <span className="text-[11px] text-cyan-200/35">—</span>
                               )}
                             </td>
                           )}
@@ -690,7 +691,7 @@ export function SquadsModal({ profile, onUpdateProfile, onClose }: SquadsModalPr
                   <button
                     type="button"
                     onClick={() => setConfirmLeave(false)}
-                    className="bevel-btn bg-slate-800 hover:bg-slate-700 px-3 py-1.5 text-xs text-slate-300"
+                    className="bevel-btn bg-[#072e3b] hover:bg-[#0b4355] px-3 py-1.5 text-xs text-cyan-100/85"
                   >
                     Cancelar
                   </button>
@@ -702,7 +703,7 @@ export function SquadsModal({ profile, onUpdateProfile, onClose }: SquadsModalPr
                   className={`bevel-btn px-3.5 py-1.5 text-xs font-semibold flex items-center gap-1.5 ${
                     confirmLeave
                       ? 'bg-red-600 hover:bg-red-500 border-red-400 text-white'
-                      : 'bg-slate-900 hover:bg-red-950/60 border-slate-700 text-red-300'
+                      : 'bg-[#05232e] hover:bg-red-950/60 border-cyan-400/40 text-red-300'
                   }`}
                 >
                   <LogOut className="h-3.5 w-3.5" />
@@ -715,15 +716,15 @@ export function SquadsModal({ profile, onUpdateProfile, onClose }: SquadsModalPr
               {/* Create Squad Form */}
               <form
                 onSubmit={handleCreate}
-                className="border border-slate-800 bg-[#0D121A] p-4 space-y-3.5"
+                className="border border-cyan-400/30 bg-[#05212b]/90 p-4 space-y-3.5"
               >
-                <div className="flex items-center gap-2 text-sm font-bold text-white border-b border-slate-800 pb-2.5">
+                <div className="flex items-center gap-2 text-sm font-bold text-white border-b border-cyan-400/30 pb-2.5">
                   <PlusSquare className="h-4 w-4 text-amber-400" />
                   <span>Crear Nuevo Escuadrón</span>
                 </div>
 
                 <div>
-                  <label className="block text-xs text-slate-300 mb-1">
+                  <label className="block text-xs text-cyan-100/85 mb-1">
                     Nombre del escuadrón
                   </label>
                   <input
@@ -734,13 +735,13 @@ export function SquadsModal({ profile, onUpdateProfile, onClose }: SquadsModalPr
                     placeholder="Ej. Blindados Alfa"
                     value={newName}
                     onChange={(e) => setNewName(e.target.value)}
-                    className="w-full border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white focus:border-amber-400 focus:outline-none"
+                    className="w-full border border-cyan-400/40 bg-[#041d26] px-3 py-2 text-xs text-white focus:border-cyan-300 focus:outline-none"
                   />
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs text-slate-300 mb-1">
+                    <label className="block text-xs text-cyan-100/85 mb-1">
                       Etiqueta [TAG] (2–4 letras)
                     </label>
                     <input
@@ -753,12 +754,12 @@ export function SquadsModal({ profile, onUpdateProfile, onClose }: SquadsModalPr
                       onChange={(e) =>
                         setNewTag(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))
                       }
-                      className="w-full border border-slate-700 bg-slate-950 px-3 py-2 font-tabular text-xs text-amber-300 uppercase focus:border-amber-400 focus:outline-none"
+                      className="w-full border border-cyan-400/40 bg-[#041d26] px-3 py-2 font-tabular text-xs text-amber-300 uppercase focus:border-cyan-300 focus:outline-none"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-xs text-slate-300 mb-1">Color de emblema</label>
+                    <label className="block text-xs text-cyan-100/85 mb-1">Color de emblema</label>
                     <div className="flex items-center gap-1.5 pt-1">
                       {EMBLEM_COLORS.map((c) => (
                         <button
@@ -770,7 +771,7 @@ export function SquadsModal({ profile, onUpdateProfile, onClose }: SquadsModalPr
                           className={`h-7 w-7 border-2 transition-transform ${
                             emblemColor === c.hex
                               ? 'border-white scale-110'
-                              : 'border-slate-700 opacity-75 hover:opacity-100'
+                              : 'border-cyan-400/40 opacity-75 hover:opacity-100'
                           }`}
                           style={{ backgroundColor: c.hex }}
                         />
@@ -780,7 +781,7 @@ export function SquadsModal({ profile, onUpdateProfile, onClose }: SquadsModalPr
                 </div>
 
                 <div>
-                  <label className="block text-xs text-slate-300 mb-1">
+                  <label className="block text-xs text-cyan-100/85 mb-1">
                     Lema del escuadrón (opcional)
                   </label>
                   <input
@@ -789,14 +790,14 @@ export function SquadsModal({ profile, onUpdateProfile, onClose }: SquadsModalPr
                     placeholder="Acero y fuego en cada sector."
                     value={newMotto}
                     onChange={(e) => setNewMotto(e.target.value)}
-                    className="w-full border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white focus:border-amber-400 focus:outline-none"
+                    className="w-full border border-cyan-400/40 bg-[#041d26] px-3 py-2 text-xs text-white focus:border-cyan-300 focus:outline-none"
                   />
                 </div>
 
                 <button
                   type="submit"
                   disabled={busy}
-                  className="bevel-btn w-full bg-amber-500 hover:bg-amber-400 text-slate-950 border-amber-300 py-2.5 text-xs font-bold disabled:opacity-50"
+                  className="bevel-btn w-full bg-gradient-to-b from-emerald-400 to-emerald-600 hover:brightness-110 text-slate-950 border-emerald-200 shadow-[0_0_16px_rgba(16,185,129,0.32)] py-2.5 text-xs font-bold disabled:opacity-50"
                 >
                   Fundar Escuadrón y Generar Código
                 </button>
@@ -805,22 +806,22 @@ export function SquadsModal({ profile, onUpdateProfile, onClose }: SquadsModalPr
               {/* Join Squad via Unique Code */}
               <form
                 onSubmit={handleJoin}
-                className="border border-slate-800 bg-[#0D121A] p-4 flex flex-col justify-between gap-4"
+                className="border border-cyan-400/30 bg-[#05212b]/90 p-4 flex flex-col justify-between gap-4"
               >
                 <div className="space-y-3.5">
-                  <div className="flex items-center gap-2 text-sm font-bold text-white border-b border-slate-800 pb-2.5">
+                  <div className="flex items-center gap-2 text-sm font-bold text-white border-b border-cyan-400/30 pb-2.5">
                     <UserPlus className="h-4 w-4 text-sky-400" />
                     <span>Unirse con Código de Invitación</span>
                   </div>
 
-                  <p className="text-xs leading-relaxed text-slate-300">
+                  <p className="text-xs leading-relaxed text-cyan-100/85">
                     Si un amigo ya fundó un escuadrón, introduce su código único para sumarte al
                     equipo. Todas tus bajas y puntuaciones en Campaña, Co-op, Versus o Time Attack
                     sumarán puntos acumulados para tu escuadrón.
                   </p>
 
                   <div>
-                    <label className="block text-xs text-slate-300 mb-1">
+                    <label className="block text-xs text-cyan-100/85 mb-1">
                       Código de escuadrón
                     </label>
                     <input
@@ -833,7 +834,7 @@ export function SquadsModal({ profile, onUpdateProfile, onClose }: SquadsModalPr
                         const match = raw.match(/SQ16-[A-Z0-9]{4}-[A-Z0-9]{4}/);
                         setJoinCode(match ? match[0] : raw);
                       }}
-                      className="w-full border border-slate-700 bg-slate-950 px-3 py-2.5 font-pixel text-xs text-sky-300 tracking-wider uppercase focus:border-sky-400 focus:outline-none"
+                      className="w-full border border-cyan-400/40 bg-[#041d26] px-3 py-2.5 font-pixel text-xs text-sky-300 tracking-wider uppercase focus:border-cyan-300 focus:outline-none"
                     />
                   </div>
                 </div>
@@ -850,14 +851,14 @@ export function SquadsModal({ profile, onUpdateProfile, onClose }: SquadsModalPr
           )
         ) : (
           /* Accumulated Squad Ranking Tab */
-          <div className="mt-5 border border-slate-800 bg-[#0D121A] overflow-x-auto max-h-[58vh]">
+          <div className="mt-5 border border-cyan-400/30 bg-[#05212b]/90 overflow-x-auto max-h-[58vh]">
             {ranking.length === 0 ? (
-              <div className="py-12 text-center text-sm text-slate-400">
+              <div className="py-12 text-center text-sm text-cyan-200/70">
                 Todavía no hay escuadrones registrados. Crea el primero e invita a tus amigos.
               </div>
             ) : (
               <table className="w-full text-left text-xs">
-                <thead className="border-b border-slate-800 bg-slate-950 text-slate-400">
+                <thead className="border-b border-cyan-400/30 bg-[#041d26] text-cyan-200/70">
                   <tr>
                     <th className="py-2.5 px-3 font-semibold">#</th>
                     <th className="py-2.5 px-3 font-semibold">Escuadrón</th>
@@ -874,9 +875,9 @@ export function SquadsModal({ profile, onUpdateProfile, onClose }: SquadsModalPr
                     return (
                       <tr
                         key={sq.id}
-                        className={isMine ? 'bg-amber-500/12' : 'hover:bg-slate-800/40'}
+                        className={isMine ? 'bg-amber-500/12' : 'hover:bg-[#093645]/40'}
                       >
-                        <td className="py-2.5 px-3 font-tabular text-slate-400">
+                        <td className="py-2.5 px-3 font-tabular text-cyan-200/70">
                           {sq.rank ?? idx + 1}
                         </td>
                         <td className="py-2.5 px-3">
@@ -895,14 +896,14 @@ export function SquadsModal({ profile, onUpdateProfile, onClose }: SquadsModalPr
                             )}
                           </div>
                         </td>
-                        <td className="py-2.5 px-3 text-slate-300">{sq.leaderCallsign}</td>
-                        <td className="py-2.5 px-3 text-right font-tabular text-slate-200">
+                        <td className="py-2.5 px-3 text-cyan-100/85">{sq.leaderCallsign}</td>
+                        <td className="py-2.5 px-3 text-right font-tabular text-cyan-100">
                           {sq.memberCount}
                         </td>
-                        <td className="py-2.5 px-3 text-right font-tabular text-slate-300">
+                        <td className="py-2.5 px-3 text-right font-tabular text-cyan-100/85">
                           {sq.totalRuns}
                         </td>
-                        <td className="py-2.5 px-3 text-right font-tabular text-slate-200">
+                        <td className="py-2.5 px-3 text-right font-tabular text-cyan-100">
                           {sq.totalKills.toLocaleString('es-ES')}
                         </td>
                         <td className="py-2.5 px-3 text-right font-tabular font-bold text-amber-400">
@@ -916,6 +917,7 @@ export function SquadsModal({ profile, onUpdateProfile, onClose }: SquadsModalPr
             )}
           </div>
         )}
+        </div>
       </div>
     </div>
   );

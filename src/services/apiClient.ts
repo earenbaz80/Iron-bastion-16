@@ -1,4 +1,6 @@
 import {
+  ALL_CAMO_IDS,
+  ALL_DECAL_IDS,
   CROSSHAIR_COLORS,
   createDefaultMastery,
   createDefaultProfile,
@@ -6,7 +8,9 @@ import {
   generateMemberId,
 } from '../data/constants';
 import {
+  CamoId,
   CrosshairStyle,
+  DecalId,
   Difficulty,
   GameMode,
   HudCornerPosition,
@@ -119,17 +123,14 @@ export function normalizeProfile(parsed: Partial<UserProfile> | null | undefined
                 ? p.turret
                 : def.players[i].turret,
             camo:
-              p?.camo === 'olive' ||
-              p?.camo === 'arctic' ||
-              p?.camo === 'cobalt' ||
-              p?.camo === 'graphite' ||
-              p?.camo === 'crimson' ||
-              p?.camo === 'desert_gold' ||
-              p?.camo === 'obsidian_red' ||
-              p?.camo === 'jungle_tiger'
-                ? p.camo
+              typeof p?.camo === 'string' && ALL_CAMO_IDS.includes(p.camo as CamoId)
+                ? (p.camo as CamoId)
                 : def.players[i].camo,
             skin: typeof p?.skin === 'string' ? p.skin : def.players[i].skin,
+            decal:
+              typeof p?.decal === 'string' && ALL_DECAL_IDS.includes(p.decal as DecalId)
+                ? (p.decal as DecalId)
+                : 'none',
             trail:
               p?.trail === 'standard' ||
               p?.trail === 'plasma' ||
@@ -140,6 +141,12 @@ export function normalizeProfile(parsed: Partial<UserProfile> | null | undefined
               p?.trail === 'void_neon'
                 ? p.trail
                 : 'standard',
+            topTurret:
+              p?.topTurret === 'autocannon' ||
+              p?.topTurret === 'rocket_single' ||
+              p?.topTurret === 'rocket_double'
+                ? p.topTurret
+                : 'none',
             passiveModule:
               p?.passiveModule === 'none' ||
               p?.passiveModule === 'recycler' ||
@@ -170,6 +177,12 @@ export function normalizeProfile(parsed: Partial<UserProfile> | null | undefined
                     pr.turret === 'laser'
                       ? pr.turret
                       : def.players[i].turret;
+                  const tt =
+                    pr.topTurret === 'autocannon' ||
+                    pr.topTurret === 'rocket_single' ||
+                    pr.topTurret === 'rocket_double'
+                      ? pr.topTurret
+                      : 'none';
                   const pm =
                     pr.passiveModule === 'none' ||
                     pr.passiveModule === 'recycler' ||
@@ -180,16 +193,13 @@ export function normalizeProfile(parsed: Partial<UserProfile> | null | undefined
                       ? pr.passiveModule
                       : 'none';
                   const ca =
-                    pr.camo === 'olive' ||
-                    pr.camo === 'arctic' ||
-                    pr.camo === 'cobalt' ||
-                    pr.camo === 'graphite' ||
-                    pr.camo === 'crimson' ||
-                    pr.camo === 'desert_gold' ||
-                    pr.camo === 'obsidian_red' ||
-                    pr.camo === 'jungle_tiger'
-                      ? pr.camo
+                    typeof pr.camo === 'string' && ALL_CAMO_IDS.includes(pr.camo as CamoId)
+                      ? (pr.camo as CamoId)
                       : def.players[i].camo;
+                  const dc =
+                    typeof pr.decal === 'string' && ALL_DECAL_IDS.includes(pr.decal as DecalId)
+                      ? (pr.decal as DecalId)
+                      : 'none';
                   return {
                     name:
                       typeof pr.name === 'string' && pr.name.trim()
@@ -197,9 +207,11 @@ export function normalizeProfile(parsed: Partial<UserProfile> | null | undefined
                         : `Preset ${slotIdx + 1}`,
                     chassis: ch,
                     turret: tu,
+                    topTurret: tt,
                     passiveModule: pm,
                     camo: ca,
                     skin: typeof pr.skin === 'string' ? pr.skin : 'standard',
+                    decal: dc,
                   };
                 })
               : [null, null, null],
@@ -227,6 +239,22 @@ export function normalizeProfile(parsed: Partial<UserProfile> | null | undefined
         : def.players,
     crtEnabled: typeof parsed.crtEnabled === 'boolean' ? parsed.crtEnabled : def.crtEnabled,
     postFxEnabled: typeof parsed.postFxEnabled === 'boolean' ? parsed.postFxEnabled : def.postFxEnabled,
+    graphics3DQuality:
+      parsed.graphics3DQuality === 'low' ||
+      parsed.graphics3DQuality === 'medium' ||
+      parsed.graphics3DQuality === 'high'
+        ? parsed.graphics3DQuality
+        : def.graphics3DQuality,
+    camera3DPreset:
+      parsed.camera3DPreset === 'tactical' ||
+      parsed.camera3DPreset === 'dynamic' ||
+      parsed.camera3DPreset === 'close' ||
+      parsed.camera3DPreset === 'aerial'
+        ? parsed.camera3DPreset
+        : def.camera3DPreset,
+    laserSight3D: typeof parsed.laserSight3D === 'boolean' ? parsed.laserSight3D : def.laserSight3D,
+    ambientAudioEnabled:
+      typeof parsed.ambientAudioEnabled === 'boolean' ? parsed.ambientAudioEnabled : def.ambientAudioEnabled,
     colorblindMode: typeof parsed.colorblindMode === 'boolean' ? parsed.colorblindMode : false,
     autoAimEnabled: typeof parsed.autoAimEnabled === 'boolean' ? parsed.autoAimEnabled : def.autoAimEnabled,
     hapticsEnabled: typeof parsed.hapticsEnabled === 'boolean' ? parsed.hapticsEnabled : def.hapticsEnabled,
@@ -348,13 +376,27 @@ export function normalizeProfile(parsed: Partial<UserProfile> | null | undefined
       return { style, color };
     })(),
     secondaryWeapon:
-      parsed.secondaryWeapon === 'emp'
-        ? 'emp'
-        : parsed.secondaryWeapon === 'mines'
-          ? 'mines'
-          : parsed.secondaryWeapon === 'napalm'
-            ? 'napalm'
-            : 'missile',
+      parsed.secondaryWeapon === 'emp' ||
+      parsed.secondaryWeapon === 'mines' ||
+      parsed.secondaryWeapon === 'napalm' ||
+      parsed.secondaryWeapon === 'rail_salvo' ||
+      parsed.secondaryWeapon === 'cryo_nova'
+        ? parsed.secondaryWeapon
+        : 'missile',
+    unlockedTopTurrets: Array.isArray(parsed.unlockedTopTurrets)
+      ? Array.from(
+          new Set([
+            'none' as const,
+            ...parsed.unlockedTopTurrets.filter(
+              (id: unknown): id is 'none' | 'autocannon' | 'rocket_single' | 'rocket_double' =>
+                id === 'none' ||
+                id === 'autocannon' ||
+                id === 'rocket_single' ||
+                id === 'rocket_double'
+            ),
+          ])
+        )
+      : ['none'],
     soloWingmanEnabled: Boolean(parsed.soloWingmanEnabled),
     mastery: (() => {
       const baseM = createDefaultMastery();

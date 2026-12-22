@@ -282,10 +282,10 @@ export function KillFeedOverlay({
           <div
             key={entry.id}
             style={{ opacity: fadingOut ? Math.max(0, entry.remainingSeconds / 0.7) : 1 }}
-            className={`flex items-center gap-2 px-2.5 py-1.5 border shadow-[0_2px_0_#05070A] transition-opacity duration-150 ${
+            className={`flex items-center gap-2 px-2.5 py-1.5 border shadow-[0_2px_10px_rgba(0,0,0,0.45)] transition-opacity duration-150 ${
               entry.isBossKill
-                ? 'bg-[#1B1108]/90 border-amber-400/85'
-                : 'bg-[#090C11]/82 border-slate-700/85'
+                ? 'bg-[#082c36]/92 border-orange-400/85'
+                : 'bg-[#041d26]/86 border-cyan-400/40'
             }`}
           >
             <span

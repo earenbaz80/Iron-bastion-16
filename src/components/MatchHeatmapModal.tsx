@@ -199,20 +199,20 @@ export function MatchHeatmapModal({
       role="dialog"
       aria-modal="true"
       aria-label="Telemetría y Mapa de Calor"
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/85 backdrop-blur-md overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[#021218]/86 overflow-y-auto"
     >
-      <div className="bg-slate-900 border border-white/20 w-full max-w-3xl rounded-none shadow-2xl overflow-hidden flex flex-col max-h-[90vh] my-auto">
+      <div className="bastion-panel w-full max-w-3xl overflow-hidden flex flex-col max-h-[90vh] my-auto text-cyan-50">
         {/* Header */}
-        <div className="bg-slate-950 px-5 sm:px-6 py-4 border-b border-white/15 flex items-center justify-between gap-3">
+        <div className="bastion-nameplate px-5 sm:px-6 py-3.5 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="p-2 bg-sky-500/20 border border-sky-400/40 text-sky-400 shrink-0">
+            <div className="p-2 bg-cyan-500/15 border border-cyan-400/50 text-cyan-300 shrink-0">
               <Activity className="w-5 h-5" />
             </div>
             <div className="min-w-0">
-              <h2 className="font-pixel text-xs sm:text-sm text-slate-100 uppercase tracking-wider truncate">
+              <h2 className="font-tactical font-bold text-sm sm:text-base text-white uppercase tracking-[0.16em] truncate">
                 Telemetría y Mapa de Calor
               </h2>
-              <p className="text-xs font-tabular text-slate-400 truncate">
+              <p className="text-xs font-tabular text-cyan-200/75 truncate">
                 Sector {sector} · Puntos: {score.toLocaleString('es-ES')} · Bajas: {kills}
               </p>
             </div>
@@ -221,36 +221,36 @@ export function MatchHeatmapModal({
             type="button"
             onClick={onClose}
             aria-label="Cerrar telemetría"
-            className="p-2 text-slate-400 hover:text-white hover:bg-white/10 transition-colors shrink-0"
+            className="bastion-btn p-2 text-cyan-200 hover:text-white shrink-0"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Navigation Tabs */}
-        <div className="bg-slate-950/60 border-b border-white/10 flex px-4 sm:px-6 gap-2 sm:gap-4 overflow-x-auto">
+        <div className="bg-[#041d26]/95 border-b border-cyan-400/30 flex px-4 sm:px-6 gap-2 sm:gap-4 overflow-x-auto">
           <button
             type="button"
             onClick={() => setActiveTab('heatmap')}
-            className={`py-3 px-3 sm:px-4 font-pixel text-[10px] sm:text-xs tracking-wider border-b-2 transition-colors flex items-center gap-2 whitespace-nowrap shrink-0 ${
+            className={`py-3 px-3 sm:px-4 font-tactical font-bold uppercase text-xs tracking-wider border-b-2 transition-colors flex items-center gap-2 whitespace-nowrap shrink-0 ${
               activeTab === 'heatmap'
-                ? 'border-sky-400 text-sky-400 bg-sky-500/10'
-                : 'border-transparent text-slate-400 hover:text-slate-200'
+                ? 'border-cyan-300 text-cyan-100 bg-cyan-400/12'
+                : 'border-transparent text-cyan-200/60 hover:text-cyan-100'
             }`}
           >
-            <MapPin className="w-4 h-4 shrink-0" />
+            <MapPin className="w-4 h-4 shrink-0 text-cyan-300" />
             <span>Mapa de Calor Táctico</span>
           </button>
           <button
             type="button"
             onClick={() => setActiveTab('stats')}
-            className={`py-3 px-3 sm:px-4 font-pixel text-[10px] sm:text-xs tracking-wider border-b-2 transition-colors flex items-center gap-2 whitespace-nowrap shrink-0 ${
+            className={`py-3 px-3 sm:px-4 font-tactical font-bold uppercase text-xs tracking-wider border-b-2 transition-colors flex items-center gap-2 whitespace-nowrap shrink-0 ${
               activeTab === 'stats'
-                ? 'border-emerald-400 text-emerald-400 bg-emerald-500/10'
-                : 'border-transparent text-slate-400 hover:text-slate-200'
+                ? 'border-emerald-400 text-emerald-200 bg-emerald-500/12'
+                : 'border-transparent text-cyan-200/60 hover:text-cyan-100'
             }`}
           >
-            <Crosshair className="w-4 h-4 shrink-0" />
+            <Crosshair className="w-4 h-4 shrink-0 text-emerald-300" />
             <span>Estadísticas Detalladas</span>
           </button>
         </div>
@@ -259,7 +259,7 @@ export function MatchHeatmapModal({
         <div className="p-4 sm:p-6 overflow-y-auto flex-1 space-y-5">
           {activeTab === 'heatmap' ? (
             <div className="flex flex-col items-center space-y-4">
-              <div className="relative border border-white/20 bg-slate-950 shadow-inner w-full max-w-[640px]">
+              <div className="relative border border-cyan-400/45 bg-[#03151c] shadow-inner w-full max-w-[640px]">
                 <canvas
                   ref={canvasRef}
                   width={640}
@@ -267,13 +267,13 @@ export function MatchHeatmapModal({
                   className="w-full h-auto object-contain block"
                 />
               </div>
-              <div className="flex flex-wrap items-center justify-center gap-4 sm:gap-6 text-xs font-tabular text-slate-300">
+              <div className="flex flex-wrap items-center justify-center gap-4 sm:gap-6 text-xs font-tabular text-cyan-100/85">
                 <div className="flex items-center gap-2">
-                  <div className="w-3 h-3 rounded-full bg-sky-400/50 border border-sky-400" />
+                  <div className="w-3 h-3 rounded-full bg-cyan-400/50 border border-cyan-300" />
                   <span>Movimiento y Tránsito</span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <div className="w-3 h-3 rounded-full bg-orange-500 border border-orange-400" />
+                  <div className="w-3 h-3 rounded-full bg-orange-500 border border-orange-300" />
                   <span>Zonas de Daño Recibido</span>
                 </div>
                 <div className="flex items-center gap-2">
@@ -284,59 +284,59 @@ export function MatchHeatmapModal({
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="bg-slate-950/80 border border-white/10 p-4 space-y-3">
-                <div className="flex items-center justify-between text-xs font-pixel text-slate-400 pb-2 border-b border-white/10">
+              <div className="bastion-subpanel p-4 space-y-3">
+                <div className="flex items-center justify-between text-xs font-tactical font-bold tracking-wider text-cyan-300 pb-2 border-b border-cyan-400/20">
                   <span>PRECISIÓN Y FUEGO</span>
-                  <Zap className="w-4 h-4 text-amber-400" />
+                  <Zap className="w-4 h-4 text-orange-400" />
                 </div>
                 <div className="flex justify-between items-center text-sm font-tabular">
-                  <span className="text-slate-300">Disparos Efectuados</span>
-                  <span className="font-bold text-slate-100">{detailedStats.shotsFired}</span>
+                  <span className="text-cyan-100/80">Disparos Efectuados</span>
+                  <span className="font-bold text-white">{detailedStats.shotsFired}</span>
                 </div>
                 <div className="flex justify-between items-center text-sm font-tabular">
-                  <span className="text-slate-300">Disparos Impactados</span>
-                  <span className="font-bold text-emerald-400">{detailedStats.shotsHit}</span>
+                  <span className="text-cyan-100/80">Disparos Impactados</span>
+                  <span className="font-bold text-emerald-300">{detailedStats.shotsHit}</span>
                 </div>
                 <div className="flex justify-between items-center text-sm font-tabular">
-                  <span className="text-slate-300">Precisión Global</span>
-                  <span className="font-bold text-sky-400">{accuracy}%</span>
+                  <span className="text-cyan-100/80">Precisión Global</span>
+                  <span className="font-bold text-cyan-300">{accuracy}%</span>
                 </div>
               </div>
 
-              <div className="bg-slate-950/80 border border-white/10 p-4 space-y-3">
-                <div className="flex items-center justify-between text-xs font-pixel text-slate-400 pb-2 border-b border-white/10">
+              <div className="bastion-subpanel p-4 space-y-3">
+                <div className="flex items-center justify-between text-xs font-tactical font-bold tracking-wider text-cyan-300 pb-2 border-b border-cyan-400/20">
                   <span>IMPACTOS TÁCTICOS</span>
-                  <Crosshair className="w-4 h-4 text-sky-400" />
+                  <Crosshair className="w-4 h-4 text-cyan-300" />
                 </div>
                 <div className="flex justify-between items-center text-sm font-tabular">
-                  <span className="text-slate-300">Críticos de Flanco</span>
-                  <span className="font-bold text-amber-400">{detailedStats.flankCrits}</span>
+                  <span className="text-cyan-100/80">Críticos de Flanco</span>
+                  <span className="font-bold text-orange-300">{detailedStats.flankCrits}</span>
                 </div>
                 <div className="flex justify-between items-center text-sm font-tabular">
-                  <span className="text-slate-300">Críticos de Retaguardia</span>
-                  <span className="font-bold text-rose-400">{detailedStats.rearCrits}</span>
+                  <span className="text-cyan-100/80">Críticos de Retaguardia</span>
+                  <span className="font-bold text-rose-300">{detailedStats.rearCrits}</span>
                 </div>
                 <div className="flex justify-between items-center text-sm font-tabular">
-                  <span className="text-slate-300">Chatarra Recolectada</span>
-                  <span className="font-bold text-yellow-300">+{scrapEarned} Chatarra</span>
+                  <span className="text-cyan-100/80">Chatarra Recolectada</span>
+                  <span className="font-bold text-amber-300">+{scrapEarned} Chatarra</span>
                 </div>
               </div>
 
-              <div className="bg-slate-950/80 border border-white/10 p-4 space-y-3 md:col-span-2">
-                <div className="flex items-center justify-between text-xs font-pixel text-slate-400 pb-2 border-b border-white/10">
+              <div className="bastion-subpanel p-4 space-y-3 md:col-span-2">
+                <div className="flex items-center justify-between text-xs font-tactical font-bold tracking-wider text-cyan-300 pb-2 border-b border-cyan-400/20">
                   <span>BALANCE DE DAÑO Y SUPERVIVENCIA</span>
-                  <Shield className="w-4 h-4 text-emerald-400" />
+                  <Shield className="w-4 h-4 text-emerald-300" />
                 </div>
                 <div className="grid grid-cols-2 gap-4">
-                  <div className="bg-slate-900 p-3 border border-emerald-500/30 flex flex-col">
-                    <span className="text-xs text-slate-400">Daño Total Infligido</span>
-                    <span className="font-tabular font-bold text-lg text-emerald-400">
+                  <div className="bg-[#05242f] p-3 border border-emerald-400/45 flex flex-col">
+                    <span className="text-xs text-cyan-200/75">Daño Total Infligido</span>
+                    <span className="font-tabular font-bold text-lg text-emerald-300">
                       {detailedStats.damageDealt.toLocaleString('es-ES')}
                     </span>
                   </div>
-                  <div className="bg-slate-900 p-3 border border-rose-500/30 flex flex-col">
-                    <span className="text-xs text-slate-400">Daño Total Recibido</span>
-                    <span className="font-tabular font-bold text-lg text-rose-400">
+                  <div className="bg-[#05242f] p-3 border border-orange-400/45 flex flex-col">
+                    <span className="text-xs text-cyan-200/75">Daño Total Recibido</span>
+                    <span className="font-tabular font-bold text-lg text-orange-300">
                       {detailedStats.damageTaken.toLocaleString('es-ES')}
                     </span>
                   </div>
@@ -347,11 +347,11 @@ export function MatchHeatmapModal({
         </div>
 
         {/* Footer */}
-        <div className="bg-slate-950 px-5 sm:px-6 py-3.5 border-t border-white/15 flex justify-end">
+        <div className="bg-[#041d26] px-5 sm:px-6 py-3.5 border-t border-cyan-400/30 flex justify-end">
           <button
             type="button"
             onClick={onClose}
-            className="px-6 py-2.5 bg-sky-600 hover:bg-sky-500 text-white font-pixel text-xs tracking-wider transition-colors shadow-lg"
+            className="bastion-cta-gold px-6 py-2 font-tactical font-bold uppercase text-xs tracking-wider"
           >
             Cerrar Telemetría
           </button>
